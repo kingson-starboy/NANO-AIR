@@ -470,7 +470,12 @@ class NexusHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(HTML_UI.encode("utf-8"))
+            index_path = "/Users/kingsonisrael/Downloads/PHYSICS/index.html"
+            if os.path.exists(index_path):
+                with open(index_path, "rb") as f:
+                    self.wfile.write(f.read())
+            else:
+                self.wfile.write(HTML_UI.encode("utf-8"))
 
         elif path == "/api/telemetry":
             with state_lock:
@@ -2040,23 +2045,62 @@ HTML_UI = """<!DOCTYPE html>
 
       const loadingBubble = document.createElement('div');
       loadingBubble.className = 'chat-bubble assistant';
-      loadingBubble.innerText = 'Analyzing telemetry, SnO2 nano-depletion & sensor physics...';
+      loadingBubble.innerText = 'NANO AI is analyzing sensor telemetry...';
       container.appendChild(loadingBubble);
       container.scrollTop = container.scrollHeight;
 
-      fetch('/api/ai/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: text })
-      })
-      .then(r => r.json())
-      .then(res => {
-        loadingBubble.innerText = res.answer;
+      setTimeout(() => {
+        const reply = generateNanoAiResponse(text);
+        loadingBubble.innerText = reply;
         container.scrollTop = container.scrollHeight;
-      })
-      .catch(() => {
-        loadingBubble.innerText = 'Telemetry diagnostic temporarily unavailable.';
-      });
+      }, 350);
+    }
+
+    function generateNanoAiResponse(question) {
+      const q = question.toLowerCase();
+      const v = liveVoltage;
+      const isOnline = isHardwareConnected;
+
+      if (q.includes("air") && (q.includes("safe") || q.includes("clean") || q.includes("quality") || q.includes("good"))) {
+        if (!isOnline && v === 0) {
+          return "🔌 Your sensor is currently disconnected. Click 'Connect ESP32 (USB)' at the top right to start reading your room's live air quality!";
+        }
+        if (v < 0.6) {
+          return `🟢 Your air is exceptionally clean! The sensor is reading a calm ${v.toFixed(2)} V. There are no smoke particles, combustible gases, or harmful fumes detected in your environment.`;
+        } else if (v < 1.4) {
+          return `🟡 The sensor is detecting moderate vapors or odors (${v.toFixed(2)} V). This is normal during sensor preheating or if light cooking vapor, aerosol, or alcohol is nearby.`;
+        } else {
+          return `🚨 HAZARD ALERT: High smoke or gas concentration detected! Sensor voltage is spiked at ${v.toFixed(2)} V, exceeding safe limits. Please inspect the area immediately!`;
+        }
+      }
+
+      if (q.includes("smoke") || q.includes("fire") || q.includes("test")) {
+        return "🔥 Safe Smoke Testing: NEVER put your MQ-135 sensor directly into an open flame—direct fire will melt the wires and destroy your ESP32! To test safely: blow out an incense stick or a match and let the smoke trail drift about 10 cm (4 inches) away from the round metal mesh. You will see the voltage surge above 1.40 V and the alarm banner trigger!";
+      }
+
+      if (q.includes("nano") || q.includes("depletion") || q.includes("barrier") || q.includes("sno2") || q.includes("physics")) {
+        return "🧬 Nanotechnology Physics: The MQ-135 is coated with a microscopic layer of Tin Dioxide (SnO2) nanoparticles (~15 nanometers wide). In fresh air, oxygen molecules trap electrons, creating an invisible electric barrier (called the Space-Charge Depletion Width, W_dep ≈ 6.8 nm) that blocks electricity. When smoke or reducing gases touch the surface, they knock the oxygen barrier down (W_dep collapses < 2 nm), letting electricity rush through and raising the voltage!";
+      }
+
+      if (q.includes("voltage") || q.includes("reading") || q.includes("0.14") || q.includes("mean") || q.includes("adc")) {
+        return `⚡ Understanding Sensor Readings: The MQ-135 outputs an analog voltage between 0V and 3.3V into ESP32 GPIO 34. In clean ambient air, it rests at a low baseline (~0.14 V to 0.35 V, Raw ADC ~ 0-400). As gas or smoke enters the room, the voltage climbs upwards. If it crosses 1.40 V (ADC > 1700), the emergency smoke alert activates! Currently reading ${v.toFixed(2)} V.`;
+      }
+
+      if (q.includes("warm") || q.includes("preheat") || q.includes("heat") || q.includes("stabiliz")) {
+        return "♨️ Sensor Warm-Up: The MQ-135 has an internal micro-heater operating at ~300°C to activate the chemical surface. It takes 3-5 minutes for initial readings and 20-30 minutes for the baseline to fully settle. Slight voltage drift (±0.05 V) during warm-up is completely normal!";
+      }
+
+      if (q.includes("hardware") || q.includes("health") || q.includes("esp32") || q.includes("connect") || q.includes("wire")) {
+        return isOnline ?
+          `🩺 Hardware Health: EXCELLENT! Your ESP32 is actively communicating over USB at 115200 baud. GPIO 34 analog reading is ${v.toFixed(2)} V, well within the safe 3.3V ceiling.` :
+          "🩺 Hardware Health: Sensor is currently offline. Plug your ESP32 into your Mac via USB and click 'Connect ESP32 (USB)' at the top of the screen to start real-time telemetry!";
+      }
+
+      if (q.includes("gas") || q.includes("co2") || q.includes("detect") || q.includes("alcohol") || q.includes("what")) {
+        return "💨 Detected Gases: The MQ-135 is a broad-spectrum air quality sensor sensitive to Smoke, Carbon Dioxide (CO2), Ammonia (NH3), Benzene, Alcohol vapors, and Nitrogen Oxides (NOx). It measures overall air pollution density rather than isolating individual chemical compounds.";
+      }
+
+      return `✨ NANO AI Advisor: Your sensor is currently reading ${v.toFixed(2)} V under ${v < 0.9 ? 'Clean & Safe' : (v < 1.4 ? 'Moderate' : 'Elevated')} conditions. Ask me how to test smoke safely, what the voltage numbers mean, or how the 15nm nanotechnology works!`;
     }
 
     function updateThresholds() {
