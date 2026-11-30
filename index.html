@@ -502,13 +502,13 @@
         <i data-lucide="wifi" style="width: 15px; height: 15px;"></i>
         <span>Wi-Fi (192.168.4.1)</span>
       </button>
-      <button class="btn-action" onclick="simulateSmokePuff()" id="testSmokeBtn" style="background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fca5a5;">
-        <i data-lucide="flame" style="width: 15px; height: 15px;"></i>
-        <span>💨 Test Smoke Puff</span>
+      <button class="btn-action" onclick="toggleDemoMode()" id="demoToggleBtn" style="background: rgba(148, 163, 184, 0.15); border-color: #64748b; color: #94a3b8;">
+        <i data-lucide="play" style="width: 15px; height: 15px;"></i>
+        <span>Simulate Demo (Off)</span>
       </button>
       <div class="pill">
-        <span class="live-dot" id="liveDot" style="background: #10b981; box-shadow: 0 0 10px #10b981;"></span>
-        <span id="connStatus">LIVE STREAM (DEMO)</span>
+        <span class="live-dot" id="liveDot" style="background: #64748b; box-shadow: none;"></span>
+        <span id="connStatus">ESP32 OFFLINE</span>
       </div>
       <div class="pill">
         <i data-lucide="clock" style="width: 14px; height: 14px; color: var(--text-muted);"></i>
@@ -592,10 +592,10 @@
               <i data-lucide="zap" style="color: var(--accent-cyan); width: 16px;"></i>
             </div>
             <div class="card-metric" id="cardVoltage">
-              0.14 <span class="metric-unit">V</span>
+              0.00 <span class="metric-unit">V</span>
             </div>
             <div class="card-footer">
-              <span id="voltageDelta">Trend: Stable</span>
+              <span id="voltageDelta">Device Disconnected</span>
             </div>
           </div>
 
@@ -618,12 +618,12 @@
               <i data-lucide="shield-check" style="color: var(--accent-green); width: 16px;"></i>
             </div>
             <div id="statusBadgeContainer">
-              <div class="status-badge-card" id="statusBadge" style="background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid #10b981;">
-                Normal
+              <div class="status-badge-card" id="statusBadge" style="background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid #64748b;">
+                OFFLINE
               </div>
             </div>
             <div class="card-footer">
-              <span id="classificationDetail">Clean Atmosphere</span>
+              <span id="classificationDetail">Waiting for device connection...</span>
             </div>
           </div>
 
@@ -1166,14 +1166,14 @@
 
     
     // ------------------------------------------------------------------
-    // MULTI-STREAM TELEMETRY ENGINE (USB WEBSERIAL + WI-FI + LIVE PREVIEW)
+    // MULTI-STREAM TELEMETRY ENGINE (USB WEBSERIAL + WI-FI + REAL HARDWARE)
     // ------------------------------------------------------------------
-    let streamMode = 'demo'; // 'demo' | 'usb' | 'wifi' | 'local'
+    let streamMode = 'disconnected'; // 'disconnected' | 'usb' | 'wifi' | 'demo'
     let serialPort = null;
     let serialReader = null;
     let isHardwareConnected = false;
-    let liveVoltage = 0.15;
-    let liveAdc = 186;
+    let liveVoltage = 0.00;
+    let liveAdc = 0;
     let sessionMinV = 999.0;
     let sessionMaxV = 0.0;
     let sessionAvgV = 0.0;
@@ -1181,6 +1181,66 @@
     let totalV = 0.0;
     let smokePuffRemaining = 0;
     let wifiPollingInterval = null;
+    let simAngle = 0;
+
+    // Reset UI completely when device is OFF or disconnected
+    function setDisconnectedState() {
+      isHardwareConnected = false;
+      streamMode = 'disconnected';
+      liveVoltage = 0.00;
+      liveAdc = 0;
+      if (wifiPollingInterval) {
+        clearInterval(wifiPollingInterval);
+        wifiPollingInterval = null;
+      }
+
+      const serialBtn = document.getElementById('serialConnectBtn');
+      if (serialBtn) {
+        serialBtn.innerHTML = '<i data-lucide="usb" style="width: 15px; height: 15px;"></i><span>Connect USB (ESP32)</span>';
+        serialBtn.style.background = 'linear-gradient(135deg, #00f0ff, #3b82f6)';
+        serialBtn.style.color = '#030712';
+      }
+
+      const wifiBtn = document.getElementById('wifiConnectBtn');
+      if (wifiBtn) {
+        wifiBtn.innerHTML = '<i data-lucide="wifi" style="width: 15px; height: 15px;"></i><span>Wi-Fi (192.168.4.1)</span>';
+        wifiBtn.style.background = 'rgba(14, 165, 233, 0.2)';
+        wifiBtn.style.color = '#38bdf8';
+      }
+
+      const demoBtn = document.getElementById('demoToggleBtn');
+      if (demoBtn) {
+        demoBtn.innerHTML = '<i data-lucide="play" style="width: 15px; height: 15px;"></i><span>Simulate Demo (Off)</span>';
+        demoBtn.style.background = 'rgba(148, 163, 184, 0.15)';
+        demoBtn.style.borderColor = '#64748b';
+        demoBtn.style.color = '#94a3b8';
+      }
+
+      document.getElementById('connStatus').innerText = 'ESP32 OFFLINE';
+      document.getElementById('liveDot').style.background = '#64748b';
+      document.getElementById('liveDot').style.boxShadow = 'none';
+
+      document.getElementById('cardVoltage').innerHTML = `0.00 <span class="metric-unit">V</span>`;
+      document.getElementById('cardAdc').innerHTML = `0 <span class="metric-unit">/ 4095</span>`;
+      document.getElementById('voltageDelta').innerText = `Device Disconnected`;
+
+      const badge = document.getElementById('statusBadge');
+      badge.innerText = 'OFFLINE';
+      badge.style.color = '#94a3b8';
+      badge.style.borderColor = '#64748b';
+      badge.style.background = 'rgba(100, 116, 139, 0.2)';
+      document.getElementById('classificationDetail').innerText = 'Waiting for ESP32 connection...';
+
+      document.getElementById('cardNanoWdep').innerHTML = `-- <span class="metric-unit">nm</span>`;
+      document.getElementById('cardNanoVs').innerHTML = `-- <span class="metric-unit">meV</span>`;
+      document.getElementById('cardNanoNt').innerHTML = `-- <span class="metric-unit">x 10^11 cm^-2</span>`;
+      document.getElementById('cardNanoTheta').innerHTML = `-- <span class="metric-unit">%</span>`;
+
+      const banner = document.getElementById('criticalAlarmBanner');
+      if (banner) banner.style.display = 'none';
+
+      lucide.createIcons();
+    }
 
     // Connect via USB (Google Chrome / Edge WebSerial API)
     async function connectWebSerial() {
@@ -1221,23 +1281,28 @@
             }
           }
         }
+        // If reader ends (device turned off or cable pulled)
+        setDisconnectedState();
       } catch (err) {
         console.error("WebSerial error:", err);
+        setDisconnectedState();
       }
+    }
+
+    if (navigator.serial) {
+      navigator.serial.addEventListener('disconnect', () => {
+        setDisconnectedState();
+      });
     }
 
     // Toggle Wireless Wi-Fi Access Point Mode (192.168.4.1)
     function toggleWifiMode() {
       if (streamMode === 'wifi') {
-        streamMode = 'demo';
-        clearInterval(wifiPollingInterval);
-        document.getElementById('wifiConnectBtn').style.background = 'rgba(14, 165, 233, 0.2)';
-        document.getElementById('connStatus').innerText = 'LIVE STREAM (DEMO)';
-        alert('Switched back to Live Demo Mode.');
+        setDisconnectedState();
         return;
       }
 
-      alert("📶 Wi-Fi Hotspot Connection Instructions:\n\n1. On your Mac or Phone, connect your Wi-Fi to network: 'NANO-AIR' (Password: password123)\n2. Once connected, click OK to start wireless data streaming from http://192.168.4.1!");
+      alert("📶 Wi-Fi Hotspot Connection Instructions:\n\n1. Make sure your ESP32 device is POWERED ON.\n2. On your Mac or Phone, connect your Wi-Fi to network: 'NANO-AIR' (Password: password123)\n3. Once connected, click OK to start wireless data streaming from http://192.168.4.1!");
       streamMode = 'wifi';
       document.getElementById('wifiConnectBtn').style.background = '#10b981';
       document.getElementById('wifiConnectBtn').style.color = '#ffffff';
@@ -1264,32 +1329,33 @@
         
         updateTelemetryFromValues(data.voltage, data.adc);
       } catch (e) {
-        document.getElementById('connStatus').innerText = 'SEARCHING FOR NANO-AIR WI-FI...';
-        document.getElementById('liveDot').style.background = '#f59e0b';
+        // Device is OFF or not connected to NANO-AIR
+        isHardwareConnected = false;
+        document.getElementById('connStatus').innerText = 'DEVICE IS OFF (NO WI-FI)';
+        document.getElementById('liveDot').style.background = '#64748b';
+        document.getElementById('liveDot').style.boxShadow = 'none';
+        document.getElementById('cardVoltage').innerHTML = `0.00 <span class="metric-unit">V</span>`;
+        document.getElementById('cardAdc').innerHTML = `0 <span class="metric-unit">/ 4095</span>`;
       }
     }
 
-    // Interactive Smoke Simulation (Lets user test alarm & AI anytime without hardware!)
-    function simulateSmokePuff() {
-      smokePuffRemaining = 12; // 12 cycles of smoke event (~10 seconds)
-      const btn = document.getElementById('testSmokeBtn');
-      btn.innerHTML = '<i data-lucide="alert-triangle" style="width: 15px;"></i><span>🔥 SMOKE INJECTED!</span>';
-      btn.style.background = '#ef4444';
-      btn.style.color = '#ffffff';
-      lucide.createIcons();
-
-      // Show instant AI notification
-      const quickAi = document.getElementById('quickAiAnswer');
-      if (quickAi) {
-        quickAi.innerHTML = "🚨 <strong>SMOKE TEST ACTIVE:</strong> Voltage surged to <strong>1.85 V</strong>! Tin dioxide (SnO2) depletion layer collapsed from 6.8nm to 1.8nm. Acoustic alarm triggered!";
+    // Explicit Demo Mode Toggle (Off by default - only runs if user explicitly turns it on!)
+    function toggleDemoMode() {
+      const btn = document.getElementById('demoToggleBtn');
+      if (streamMode === 'demo') {
+        setDisconnectedState();
+      } else {
+        streamMode = 'demo';
+        isHardwareConnected = true;
+        btn.innerHTML = '<i data-lucide="square" style="width: 15px;"></i><span>Stop Demo</span>';
+        btn.style.background = 'rgba(16, 185, 129, 0.2)';
+        btn.style.borderColor = '#10b981';
+        btn.style.color = '#10b981';
+        document.getElementById('connStatus').innerText = 'DEMO SIMULATION ACTIVE';
+        document.getElementById('liveDot').style.background = '#10b981';
+        document.getElementById('liveDot').style.boxShadow = '0 0 10px #10b981';
       }
-
-      setTimeout(() => {
-        btn.innerHTML = '<i data-lucide="flame" style="width: 15px;"></i><span>💨 Test Smoke Puff</span>';
-        btn.style.background = 'rgba(239, 68, 68, 0.2)';
-        btn.style.color = '#fca5a5';
-        lucide.createIcons();
-      }, 5000);
+      lucide.createIcons();
     }
 
     // Parse hardware serial stream from ESP32
@@ -1408,6 +1474,17 @@
       const el = document.getElementById('quickAiAnswer');
       const v = liveVoltage;
       
+      if (!isHardwareConnected) {
+        if (topic === 'safe') {
+          el.innerHTML = "🔌 <strong>Device is Powered Off / Disconnected:</strong> The sensor is not transmitting any readings (0.00 V). Please power on your ESP32 and click <em>'Connect USB (ESP32)'</em> or connect to Wi-Fi <em>'NANO-AIR'</em> to view live air quality.";
+          return;
+        }
+        if (topic === 'hardware') {
+          el.innerHTML = "🩺 <strong>Hardware Status: OFFLINE.</strong> The ESP32 is powered off or disconnected. Plug your USB cable into your Mac and click <em>'Connect USB (ESP32)'</em>, or connect to Wi-Fi <em>'NANO-AIR'</em>.";
+          return;
+        }
+      }
+
       if (topic === 'safe') {
         if (v < 0.8) {
           el.innerHTML = `🟢 <strong>Air Quality: Excellent & Clean!</strong> Sensor voltage is reading a peaceful <strong>${v.toFixed(2)} V</strong>. No smoke, fumes, or combustible gas molecules detected in your room.`;
@@ -1419,15 +1496,13 @@
       } else if (topic === 'voltage') {
         el.innerHTML = `⚡ <strong>Understanding the Numbers Simply:</strong> The MQ-135 acts like an electronic nose. Clean fresh air rests low at <strong>~0.14 V</strong> (Raw ADC ~ 180). Smoke or gas pushes the voltage upward towards 3.3V. If it hits <strong>1.40 V</strong>, the red alert fires! Currently reading <strong>${v.toFixed(2)} V</strong>.`;
       } else if (topic === 'smoke') {
-        el.innerHTML = `🔥 <strong>How to Test Smoke Safely:</strong> <u>Never use an open flame directly on the sensor</u>—direct fire will melt the wires and ruin the ESP32! Instead: blow out an incense stick or match and hold the smoke trail <strong>10 cm (4 inches)</strong> away from the metal mesh, or click the <em>'💨 Test Smoke Puff'</em> button above!`;
+        el.innerHTML = `🔥 <strong>How to Test Smoke Safely:</strong> <u>Never use an open flame directly on the sensor</u>—direct fire will melt the wires and ruin the ESP32! Instead: blow out an incense stick or match and hold the smoke trail <strong>10 cm (4 inches)</strong> away from the metal mesh!`;
       } else if (topic === 'nanotech') {
         el.innerHTML = `🧬 <strong>15nm Nanotechnology in Plain English:</strong> Inside the metal cap are microscopic tin dioxide crystals (only <strong>15 nanometers wide</strong>). In clean air, invisible oxygen shields (<em>W_dep ≈ 6.8 nm</em>) choke electric flow. When smoke hits, it neutralizes the oxygen, the barrier collapses to ~1.8 nm, and electricity rushes through!`;
       } else if (topic === 'hardware') {
         el.innerHTML = streamMode === 'usb' ? 
           `🩺 <strong>Hardware Health: EXCELLENT!</strong> ESP32 is actively communicating over USB at 115200 baud. GPIO 34 analog reading is ${v.toFixed(2)} V (strictly safe under 3.3V limit).` :
-          (streamMode === 'wifi' ?
-            `🩺 <strong>Wireless Wi-Fi Status: Connected to NANO-AIR AP!</strong> Receiving live packets from http://192.168.4.1 wirelessly.` :
-            `🩺 <strong>Mode: Live Demo Preview.</strong> You can see live charts running right now! To read your real hardware: connect ESP32 via USB and click <em>'Connect USB (ESP32)'</em> or connect to Wi-Fi network <em>'NANO-AIR'</em>.`);
+          `🩺 <strong>Wireless Wi-Fi Status: Connected to NANO-AIR AP!</strong> Receiving live packets from http://192.168.4.1 wirelessly.`;
       } else if (topic === 'warm') {
         el.innerHTML = `♨️ <strong>Why the Sensor Feels Warm:</strong> Inside the round metal mesh is a micro-heating coil running at ~300°C to activate the chemical surface. It is 100% normal and necessary for the sensor to feel warm to the touch!`;
       }
@@ -1469,6 +1544,12 @@
       const q = question.toLowerCase();
       const v = liveVoltage;
 
+      if (!isHardwareConnected) {
+        if (q.includes("air") || q.includes("safe") || q.includes("clean") || q.includes("reading") || q.includes("voltage") || q.includes("hardware") || q.includes("why") || q.includes("is")) {
+          return "🔌 Device is currently OFF / disconnected (0.00 V). No readings are being taken. Please turn on your ESP32 and click 'Connect USB (ESP32)' at the top, or connect to Wi-Fi 'NANO-AIR'!";
+        }
+      }
+
       if (q.includes("air") && (q.includes("safe") || q.includes("clean") || q.includes("quality") || q.includes("good"))) {
         if (v < 0.7) {
           return `🟢 Your room's air is exceptionally clean! The sensor is reading ${v.toFixed(2)} V. There are no smoke particles, combustible gases, or harmful vapors detected.`;
@@ -1480,15 +1561,15 @@
       }
 
       if (q.includes("smoke") || q.includes("fire") || q.includes("test")) {
-        return "🔥 Safe Smoke Testing: NEVER put your MQ-135 sensor directly into an open flame—direct fire will melt the wires and destroy your ESP32! To test safely: blow out an incense stick or a match and let the smoke trail drift about 10 cm (4 inches) away from the round metal mesh. You can also click the '💨 Test Smoke Puff' button at the top of this page to preview an instant live smoke event!";
+        return "🔥 Safe Smoke Testing: NEVER put your MQ-135 sensor directly into an open flame—direct fire will melt the wires and destroy your ESP32! To test safely: blow out an incense stick or a match and let the smoke trail drift about 10 cm (4 inches) away from the round metal mesh.";
       }
 
       if (q.includes("nano") || q.includes("depletion") || q.includes("barrier") || q.includes("sno2") || q.includes("physics")) {
         return "🧬 Nanotechnology Physics: The MQ-135 is coated with microscopic Tin Dioxide (SnO2) nanoparticles (~15 nanometers wide). In fresh air, oxygen molecules trap electrons, creating an invisible electric barrier (Space-Charge Depletion Width, W_dep ≈ 6.8 nm) that blocks electricity. When smoke or gas touches the surface, the oxygen barrier collapses (< 2 nm), letting electricity rush through and raising the voltage!";
       }
 
-      if (q.includes("voltage") || q.includes("reading") || q.includes("0.14") || q.includes("mean") || q.includes("adc")) {
-        return `⚡ Understanding Sensor Readings: The MQ-135 outputs an analog voltage between 0V and 3.3V into ESP32 GPIO 34. In clean ambient air, it rests at a baseline around 0.14 V to 0.35 V (Raw ADC ~ 180-400). As gas or smoke enters the room, the voltage climbs upwards. If it crosses 1.40 V, the emergency smoke alert activates! Currently reading ${v.toFixed(2)} V.`;
+      if (q.includes("voltage") || q.includes("reading") || q.includes("mean") || q.includes("adc")) {
+        return `⚡ Understanding Sensor Readings: The MQ-135 outputs an analog voltage between 0V and 3.3V into ESP32 GPIO 34. In clean ambient air, it rests at a baseline around 0.14 V to 0.35 V (Raw ADC ~ 180-400). As gas or smoke enters the room, the voltage climbs upwards. Currently reading ${v.toFixed(2)} V.`;
       }
 
       if (q.includes("warm") || q.includes("heat") || q.includes("hot") || q.includes("preheat") || q.includes("stabiliz")) {
@@ -1500,7 +1581,7 @@
           `🩺 Hardware Health: EXCELLENT! Your ESP32 is actively communicating over USB at 115200 baud. GPIO 34 analog reading is ${v.toFixed(2)} V, well within the safe 3.3V ceiling.` :
           (streamMode === 'wifi' ?
             `🩺 Hardware Health: Wireless Wi-Fi Active! Streaming live data from ESP32 at http://192.168.4.1.` :
-            "🩺 Hardware Health: Currently showing Live Simulation Preview. Plug your ESP32 into your Mac via USB and click 'Connect USB (ESP32)' at the top of the screen, or connect to Wi-Fi network 'NANO-AIR'!");
+            "🩺 Hardware Health: ESP32 is currently OFFLINE / Powered Off. Plug your ESP32 into your Mac via USB and click 'Connect USB (ESP32)' at the top, or connect to Wi-Fi 'NANO-AIR'!");
       }
 
       if (q.includes("gas") || q.includes("co2") || q.includes("detect") || q.includes("alcohol") || q.includes("what")) {
@@ -1514,30 +1595,21 @@
       return `✨ NANO AI Advisor: Your sensor is currently reading ${v.toFixed(2)} V under ${v < 0.9 ? 'Clean & Safe' : (v < 1.4 ? 'Moderate' : 'Elevated')} conditions. Ask me how to test smoke safely, what the voltage numbers mean, or how the 15nm nanotechnology works!`;
     }
 
-    // Master Live Loop (Runs every 1 second: handles Demo simulation or polls local server)
-    let simAngle = 0;
+    // Master Live Loop (ONLY generates data if user explicitly turned on Demo Simulation)
     setInterval(() => {
       if (isPaused) return;
 
-      // If in demo mode (GitHub Pages or disconnected): generate smooth, realistic live stream
       if (streamMode === 'demo') {
         simAngle += 0.15;
         let baseV = 0.14 + 0.025 * Math.sin(simAngle) + 0.008 * Math.cos(simAngle * 2.3);
-        
-        // Handle interactive smoke puff event
-        if (smokePuffRemaining > 0) {
-          smokePuffRemaining--;
-          const smokeSpike = (smokePuffRemaining / 12.0) * 1.70;
-          baseV += smokeSpike;
-        }
-
         const simAdc = Math.round((baseV / 3.3) * 4095);
         updateTelemetryFromValues(baseV, simAdc);
       }
+      // When device is OFF / disconnected: NO READINGS ARE GENERATED!
     }, 1000);
 
-    // Initial kickstart to populate UI and chart immediately
-    updateTelemetryFromValues(0.14, 178);
+    // Initial startup: STRICTLY OFFLINE (0.00 V)
+    setDisconnectedState();
 
     function toggleAudio() {
       audioEnabled = !audioEnabled;
