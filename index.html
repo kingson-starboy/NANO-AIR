@@ -494,9 +494,17 @@
     </div>
 
     <div class="header-telemetry">
+      <button class="btn-action" onclick="connectWebSerial()" id="serialConnectBtn" style="background: linear-gradient(135deg, #00f0ff, #3b82f6); color: #030712; font-weight: 700; border: none; box-shadow: 0 0 15px rgba(0,240,255,0.3);">
+        <i data-lucide="usb" style="width: 15px; height: 15px;"></i>
+        <span>Connect ESP32 (USB)</span>
+      </button>
+      <button class="btn-action" onclick="connectWifiPrompt()" id="wifiConnectBtn" style="display: none;">
+        <i data-lucide="wifi" style="width: 15px; height: 15px;"></i>
+        <span>Wi-Fi (192.168.4.1)</span>
+      </button>
       <div class="pill">
-        <span class="live-dot" id="liveDot"></span>
-        <span id="connStatus">ESP32 STREAMING</span>
+        <span class="live-dot" id="liveDot" style="background: #64748b; box-shadow: none;"></span>
+        <span id="connStatus">ESP32 DISCONNECTED</span>
       </div>
       <div class="pill">
         <i data-lucide="clock" style="width: 14px; height: 14px; color: var(--text-muted);"></i>
@@ -727,6 +735,35 @@
             <div class="card-metric" id="benchMax">0.14 <span class="metric-unit">V</span></div>
           </div>
         </div>
+
+        <!-- Interactive NANO AI Quick Advisor Card -->
+        <div class="nexus-card" style="margin-top: 1.5rem; background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(11, 19, 41, 0.95)); border-color: rgba(0, 240, 255, 0.3);">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background: rgba(0,240,255,0.2); border: 1px solid var(--accent-cyan); display: flex; align-items: center; justify-content: center;">
+                <i data-lucide="sparkles" style="color: var(--accent-cyan); width: 16px; height: 16px;"></i>
+              </div>
+              <div>
+                <h4 style="font-size: 0.95rem; font-weight: 700; color: #f8fafc;">NANO AI Quick Advisor</h4>
+                <p style="font-size: 0.72rem; color: var(--text-muted);">Simple, interactive beginner-friendly guidance</p>
+              </div>
+            </div>
+            <span class="status-badge-card" style="background: rgba(0,240,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,240,255,0.2); font-size: 0.75rem;">AI Active</span>
+          </div>
+
+          <div id="quickAiAnswer" style="background: rgba(3, 7, 18, 0.6); border: 1px solid var(--bg-panel-border); border-left: 3px solid var(--accent-cyan); border-radius: 8px; padding: 0.85rem 1rem; font-size: 0.88rem; line-height: 1.45; color: #e2e8f0; margin-bottom: 0.75rem;">
+            👋 Hi! I am your <strong>NANO AI</strong> advisor. Tap any button below to get an instant, simple explanation of your air and sensor:
+          </div>
+
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button class="chip" onclick="askNanoAi('safe')">🟢 Is my air clean right now?</button>
+            <button class="chip" onclick="askNanoAi('voltage')">⚡ What does the voltage mean?</button>
+            <button class="chip" onclick="askNanoAi('smoke')">🔥 How to test smoke safely?</button>
+            <button class="chip" onclick="askNanoAi('nanotech')">🧬 Explain Nanotechnology simply</button>
+            <button class="chip" onclick="askNanoAi('hardware')">🩺 Hardware connection check</button>
+          </div>
+        </div>
+
       </section>
 
       <!-- TAB: NANOTECHNOLOGY & SOLID-STATE SURFACE PHYSICS -->
@@ -1122,127 +1159,232 @@
         });
     }
 
-    let simUptime = 0;
-    let simVoltage = 0.14;
+    
+    // ------------------------------------------------------------------
+    // WEBSERIAL HARDWARE ENGINE (DIRECT IN-BROWSER READING FOR GITHUB PAGES)
+    // ------------------------------------------------------------------
+    let serialPort = null;
+    let serialReader = null;
+    let isHardwareConnected = false;
+    let liveVoltage = 0.0;
+    let liveAdc = 0;
+    let sessionMinV = 999.0;
+    let sessionMaxV = 0.0;
+    let sessionAvgV = 0.0;
+    let readingCount = 0;
+    let totalV = 0.0;
 
-    async function pollTelemetry() {
-      if (isPaused) return;
+    async function connectWebSerial() {
+      if (!navigator.serial) {
+        alert("WebSerial is built into Google Chrome, Microsoft Edge, and Brave! Please open this page in Chrome or Edge to connect your USB ESP32 directly in your browser without extra software.");
+        return;
+      }
       try {
-        let data;
-        if (window.location.hostname.includes("github.io")) {
-          // GitHub Pages Cloud Simulation Mode
-          simUptime++;
-          const noise = (Math.random() - 0.48) * 0.02;
-          simVoltage = Math.max(0.12, Math.min(0.22, simVoltage + noise));
-          const wdep = 6.82 - (simVoltage - 0.14) * 8.0;
-          const vs = 650.0 - (simVoltage - 0.14) * 120.0;
-          data = {
-            connected: true,
-            voltage: simVoltage,
-            adc: Math.round((simVoltage / 3.3) * 4095),
-            sample_rate: 1.0,
-            uptime_seconds: simUptime,
-            warmup_progress: Math.min(100, Math.round((simUptime / 1800) * 100)),
-            category: "Normal",
-            color: "#10B981",
-            status: "Clean Atmosphere (Cloud Live)",
-            trend: "Stable",
-            min_v: 0.13,
-            max_v: 0.18,
-            avg_v: 0.15,
-            nano_wdep: wdep,
-            nano_vs: vs,
-            nano_nt: wdep * 0.71,
-            nano_theta: (vs / 650.0) * 100,
-            smoke_alarm: false,
-            live_buffer: []
-          };
-          document.getElementById('connStatus').innerText = 'GITHUB CLOUD PREVIEW';
-        } else {
-          const res = await fetch('/api/telemetry');
-          data = await res.json();
-          document.getElementById('connStatus').innerText = data.connected ? 'ESP32 STREAMING' : 'ESP32 DISCONNECTED';
-        }
-        document.getElementById('liveDot').style.background = data.connected ? '#10b981' : '#ef4444';
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 115200 });
+        isHardwareConnected = true;
         
-        const s = data.uptime_seconds;
-        const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
-        const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-        const secs = String(s % 60).padStart(2, '0');
-        document.getElementById('uptimeDisplay').innerText = `UPTIME: ${hrs}:${mins}:${secs}`;
+        const btn = document.getElementById('serialConnectBtn');
+        btn.innerHTML = '<i data-lucide="check-circle-2" style="width: 15px;"></i><span>ESP32 Connected!</span>';
+        btn.style.background = '#10b981';
+        btn.style.color = '#ffffff';
+        document.getElementById('connStatus').innerText = 'ESP32 STREAMING (DIRECT USB)';
+        document.getElementById('liveDot').style.background = '#10b981';
+        document.getElementById('liveDot').style.boxShadow = '0 0 10px #10b981';
+        lucide.createIcons();
 
-        document.getElementById('warmupProgressBar').style.width = data.warmup_progress + '%';
-        document.getElementById('warmupText').innerText = `${data.warmup_progress}% Stabilized`;
+        const textDecoder = new TextDecoderStream();
+        serialPort.readable.pipeTo(textDecoder.writable);
+        const reader = textDecoder.readable.getReader();
+        serialReader = reader;
 
-        document.getElementById('cardVoltage').innerHTML = `${data.voltage.toFixed(2)} <span class="metric-unit">V</span>`;
-        document.getElementById('cardAdc').innerHTML = `${data.adc} <span class="metric-unit">/ 4095</span>`;
-        document.getElementById('cardThroughput').innerHTML = `${data.sample_rate.toFixed(1)} <span class="metric-unit">Hz</span>`;
-        document.getElementById('voltageDelta').innerText = `Trend: ${data.trend}`;
-
-        const badge = document.getElementById('statusBadge');
-        badge.innerText = data.category;
-        badge.style.color = data.color;
-        badge.style.borderColor = data.color;
-        badge.style.background = data.color + '22';
-        document.getElementById('classificationDetail').innerText = data.status;
-
-        // Nanotechnology Solid-State Surface Metrics Update
-        if (data.nano_wdep !== undefined) {
-          const wdepEl = document.getElementById('cardNanoWdep');
-          if (wdepEl) wdepEl.innerHTML = `${data.nano_wdep.toFixed(2)} <span class="metric-unit">nm</span>`;
-          const vsEl = document.getElementById('cardNanoVs');
-          if (vsEl) vsEl.innerHTML = `${data.nano_vs.toFixed(0)} <span class="metric-unit">meV</span>`;
-          const ntEl = document.getElementById('cardNanoNt');
-          if (ntEl) ntEl.innerHTML = `${data.nano_nt.toFixed(2)} <span class="metric-unit">x 10^11 cm^-2</span>`;
-          const thetaEl = document.getElementById('cardNanoTheta');
-          if (thetaEl) thetaEl.innerHTML = `${data.nano_theta.toFixed(1)} <span class="metric-unit">%</span>`;
-
-          const tabWdep = document.getElementById('tabNanoWdep');
-          if (tabWdep) {
-            tabWdep.innerText = `${data.nano_wdep.toFixed(2)} nm`;
-            const coreDia = Math.max(0.1, 15.0 - (2 * data.nano_wdep));
-            document.getElementById('tabNanoCore').innerText = `${coreDia.toFixed(2)} nm`;
-            document.getElementById('tabNanoVs').innerText = `${data.nano_vs.toFixed(0)} meV`;
-            document.getElementById('tabNanoNt').innerText = `${data.nano_nt.toFixed(2)} x 10^11 cm^-2`;
-            document.getElementById('svgWdepVal').innerText = `${data.nano_wdep.toFixed(2)} nm`;
-
-            const rDep = Math.max(30, Math.min(63, 25 + data.nano_wdep * 5.2));
-            const dep1 = document.getElementById('svgDepletion1');
-            const dep2 = document.getElementById('svgDepletion2');
-            if (dep1 && dep2) {
-              dep1.setAttribute('r', rDep);
-              dep2.setAttribute('r', rDep);
+        let buf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            buf += value;
+            const lines = buf.split('\n');
+            buf = lines.pop();
+            for (const line of lines) {
+              parseHardwareStream(line.trim());
             }
           }
         }
-
-        document.getElementById('benchMin').innerHTML = `${data.min_v.toFixed(2)} <span class="metric-unit">V</span>`;
-        document.getElementById('benchAvg').innerHTML = `${data.avg_v.toFixed(2)} <span class="metric-unit">V</span>`;
-        document.getElementById('benchMax').innerHTML = `${data.max_v.toFixed(2)} <span class="metric-unit">V</span>`;
-
-        if (data.live_buffer && data.live_buffer.length > 0) {
-          liveChart.data.labels = data.live_buffer.map(d => d.time);
-          liveChart.data.datasets[0].data = data.live_buffer.map(d => d.voltage);
-          liveChart.data.datasets[0].borderColor = data.smoke_alarm ? '#ef4444' : '#00f0ff';
-          liveChart.update();
-        }
-
-        const banner = document.getElementById('criticalAlarmBanner');
-        if (data.smoke_alarm) {
-          banner.style.display = 'block';
-          playAlarmTone();
-        } else {
-          banner.style.display = 'none';
-        }
-
-        document.getElementById('calibLive').innerText = `${data.voltage.toFixed(2)} V`;
-
       } catch (err) {
-        console.error("Telemetry fetch error:", err);
+        console.error("WebSerial error:", err);
       }
     }
 
-    setInterval(pollTelemetry, 800);
+    function parseHardwareStream(line) {
+      if (!line.includes("Raw ADC Value:")) return;
+      const mAdc = line.match(/Raw ADC Value:\s*(\d+)/);
+      const mV = line.match(/Voltage:\s*([\d\.]+)/);
+      if (!mV) return;
+
+      const adc = parseInt(mAdc[1]);
+      const v = parseFloat(mV[1]);
+      liveVoltage = v;
+      liveAdc = adc;
+
+      readingCount++;
+      totalV += v;
+      sessionAvgV = totalV / readingCount;
+      if (v < sessionMinV) sessionMinV = v;
+      if (v > sessionMaxV) sessionMaxV = v;
+
+      // Nanoscale Poisson & Schottky Band Equations
+      const v_meas = Math.max(0.05, Math.min(3.25, v));
+      const rs = 10.0 * (3.3 - v_meas) / v_meas;
+      const rs_ratio = Math.max(0.01, Math.min(2.0, rs / 200.0));
+      const vs_ev = Math.max(0.08, Math.min(0.85, 0.65 + 0.0494 * Math.log(rs_ratio)));
+      const nano_vs = vs_ev * 1000.0;
+      const w_m = Math.sqrt((2.0 * 8.854e-12 * 12.5 * vs_ev) / (1.602e-19 * 1.0e24));
+      const nano_wdep = w_m * 1e9;
+      const nano_nt = (1e18 * w_m * 100) / 1e11;
+      const nano_theta = Math.min(100.0, Math.max(5.0, (nano_vs / 650.0) * 100.0));
+
+      const isAlarm = (v >= 1.40);
+      const status = isAlarm ? "CRITICAL SMOKE / HIGH GAS HAZARD" : (v > 0.90 ? "Moderate Gas / Odor" : "Clean Atmosphere");
+      const category = isAlarm ? "Critical" : (v > 0.90 ? "Moderate" : "Normal");
+      const color = isAlarm ? "#ef4444" : (v > 0.90 ? "#f59e0b" : "#10b981");
+
+      applyTelemetryData({
+        connected: true,
+        voltage: v,
+        adc: adc,
+        sample_rate: 1.0,
+        status: status,
+        category: category,
+        color: color,
+        smoke_alarm: isAlarm,
+        trend: v > 0.9 ? "Rising" : "Stable",
+        min_v: sessionMinV,
+        max_v: sessionMaxV,
+        avg_v: sessionAvgV,
+        nano_wdep: nano_wdep,
+        nano_vs: nano_vs,
+        nano_nt: nano_nt,
+        nano_theta: nano_theta,
+        time_str: new Date().toLocaleTimeString()
+      });
+    }
+
+    function applyTelemetryData(d) {
+      document.getElementById('cardVoltage').innerHTML = `${d.voltage.toFixed(2)} <span class="metric-unit">V</span>`;
+      document.getElementById('cardAdc').innerHTML = `${d.adc} <span class="metric-unit">/ 4095</span>`;
+      document.getElementById('voltageDelta').innerText = `Trend: ${d.trend}`;
+
+      const badge = document.getElementById('statusBadge');
+      badge.innerText = d.category;
+      badge.style.color = d.color;
+      badge.style.borderColor = d.color;
+      badge.style.background = d.color + '22';
+      document.getElementById('classificationDetail').innerText = d.status;
+
+      document.getElementById('cardNanoWdep').innerHTML = `${d.nano_wdep.toFixed(2)} <span class="metric-unit">nm</span>`;
+      document.getElementById('cardNanoVs').innerHTML = `${d.nano_vs.toFixed(0)} <span class="metric-unit">meV</span>`;
+      document.getElementById('cardNanoNt').innerHTML = `${d.nano_nt.toFixed(2)} <span class="metric-unit">x 10^11 cm^-2</span>`;
+      document.getElementById('cardNanoTheta').innerHTML = `${d.nano_theta.toFixed(1)} <span class="metric-unit">%</span>`;
+
+      document.getElementById('benchMin').innerHTML = `${d.min_v.toFixed(2)} <span class="metric-unit">V</span>`;
+      document.getElementById('benchAvg').innerHTML = `${d.avg_v.toFixed(2)} <span class="metric-unit">V</span>`;
+      document.getElementById('benchMax').innerHTML = `${d.max_v.toFixed(2)} <span class="metric-unit">V</span>`;
+
+      if (liveChart) {
+        liveChart.data.labels.push(d.time_str);
+        liveChart.data.datasets[0].data.push(d.voltage);
+        if (liveChart.data.labels.length > 30) {
+          liveChart.data.labels.shift();
+          liveChart.data.datasets[0].data.shift();
+        }
+        liveChart.data.datasets[0].borderColor = d.smoke_alarm ? '#ef4444' : '#00f0ff';
+        liveChart.update('none');
+      }
+
+      const banner = document.getElementById('criticalAlarmBanner');
+      if (d.smoke_alarm) {
+        banner.style.display = 'block';
+        playAlarmTone();
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // SIMPLE INTERACTIVE NANO AI ADVISOR
+    // ------------------------------------------------------------------
+    function askNanoAi(topic) {
+      const el = document.getElementById('quickAiAnswer');
+      const v = liveVoltage;
+      
+      if (topic === 'safe') {
+        if (!isHardwareConnected && v === 0) {
+          el.innerHTML = "🔌 <strong>Sensor Offline:</strong> Please connect your ESP32 via USB (click <em>'Connect ESP32 (USB)'</em> at the top) or via Wi-Fi so I can read your air live!";
+        } else if (v < 0.8) {
+          el.innerHTML = `🟢 <strong>Air is Safe & Clean!</strong> Your sensor is reading a calm <strong>${v.toFixed(2)} V</strong>. There are no hazardous fumes or smoke particles detected.`;
+        } else if (v < 1.4) {
+          el.innerHTML = `🟡 <strong>Moderate Odor / Gas:</strong> The sensor is reading <strong>${v.toFixed(2)} V</strong>. This is normal during pre-heating or if light cooking vapor / alcohol is nearby.`;
+        } else {
+          el.innerHTML = `🚨 <strong>WARNING: High Smoke / Gas!</strong> Voltage is spiked at <strong>${v.toFixed(2)} V</strong>. Immediate check recommended!`;
+        }
+      } else if (topic === 'voltage') {
+        el.innerHTML = `⚡ <strong>How Voltage Works Simply:</strong> The sensor acts like an electronic nose. In pure clean air, its voltage sits low (around <strong>0.14 V</strong>). When smoke or gas touches the sensor, it lets electricity flow and the voltage jumps up! If it hits <strong>1.40 V</strong>, the alarm sounds.`;
+      } else if (topic === 'smoke') {
+        el.innerHTML = `🔥 <strong>Safe Smoke Test Guide:</strong> <u>Never use an open flame directly on the sensor</u>—fire will melt the wires! Instead, blow out an incense stick or match and hold the gentle smoke trail <strong>10 cm (4 inches)</strong> away from the round metal mesh.`;
+      } else if (topic === 'nanotech') {
+        el.innerHTML = `🧬 <strong>Nanotechnology Explained Simply:</strong> Inside the sensor are millions of microscopic tin oxide beads (only <strong>15 nanometers wide</strong>). In clean air, invisible oxygen shields (<em>W_dep</em>) block electric current. When gas touches them, the shield collapses and electricity surges through!`;
+      } else if (topic === 'hardware') {
+        el.innerHTML = isHardwareConnected ? 
+          `🩺 <strong>Hardware Health: EXCELLENT!</strong> ESP32 is actively communicating over USB at 115200 baud. GPIO 34 analog reading is responsive.` :
+          `🩺 <strong>Hardware Status: Waiting for connection.</strong> Plug in your ESP32 cable and click <em>'Connect ESP32 (USB)'</em> at the top of the page.`;
+      }
+    }
+
+
+    // Poll local server if on localhost; on GitHub Pages, wait for user connection
+    async function pollTelemetry() {
+      if (isPaused || isHardwareConnected) return;
+      try {
+        if (!window.location.hostname.includes("github.io")) {
+          const res = await fetch('/api/telemetry');
+          const data = await res.json();
+          liveVoltage = data.voltage;
+          applyTelemetryData({
+            connected: data.connected,
+            voltage: data.voltage,
+            adc: data.adc,
+            sample_rate: data.sample_rate,
+            status: data.status,
+            category: data.category,
+            color: data.color,
+            smoke_alarm: data.smoke_alarm,
+            trend: data.trend,
+            min_v: data.min_v,
+            max_v: data.max_v,
+            avg_v: data.avg_v,
+            nano_wdep: data.nano_wdep,
+            nano_vs: data.nano_vs,
+            nano_nt: data.nano_nt,
+            nano_theta: data.nano_theta,
+            time_str: new Date().toLocaleTimeString()
+          });
+          document.getElementById('connStatus').innerText = data.connected ? 'ESP32 STREAMING (LOCAL)' : 'ESP32 DISCONNECTED';
+          document.getElementById('liveDot').style.background = data.connected ? '#10b981' : '#64748b';
+        } else {
+          // On GitHub Pages without WebSerial connected: freeze values cleanly (no fake running numbers)
+          if (!isHardwareConnected) {
+            document.getElementById('connStatus').innerText = 'ESP32 DISCONNECTED (Click Connect Above)';
+            document.getElementById('liveDot').style.background = '#64748b';
+            document.getElementById('liveDot').style.boxShadow = 'none';
+          }
+        }
+      } catch (err) {
+        document.getElementById('connStatus').innerText = 'ESP32 DISCONNECTED';
+        document.getElementById('liveDot').style.background = '#64748b';
+        document.getElementById('liveDot').style.boxShadow = 'none';
+      }
+    }
 
     function toggleAudio() {
       audioEnabled = !audioEnabled;
