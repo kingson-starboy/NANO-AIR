@@ -1166,9 +1166,9 @@
 
     
     // ------------------------------------------------------------------
-    // MULTI-STREAM TELEMETRY ENGINE (USB WEBSERIAL + WI-FI + REAL HARDWARE)
+    // MULTI-STREAM TELEMETRY ENGINE (USB WEBSERIAL + WI-FI + LOCAL + DEMO)
     // ------------------------------------------------------------------
-    let streamMode = 'disconnected'; // 'disconnected' | 'usb' | 'wifi' | 'demo'
+    let streamMode = 'disconnected'; // 'disconnected' | 'usb' | 'wifi' | 'demo' | 'local'
     let serialPort = null;
     let serialReader = null;
     let isHardwareConnected = false;
@@ -1179,9 +1179,19 @@
     let sessionAvgV = 0.0;
     let readingCount = 0;
     let totalV = 0.0;
-    let smokePuffRemaining = 0;
     let wifiPollingInterval = null;
     let simAngle = 0;
+    let connectedSince = null;
+    let lastPacketTime = null;
+    let packetTimestamps = [];
+
+    function formatUptime(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      return `UPTIME: ${h}:${m}:${s}`;
+    }
 
     // Reset UI completely when device is OFF or disconnected
     function setDisconnectedState() {
@@ -1189,6 +1199,9 @@
       streamMode = 'disconnected';
       liveVoltage = 0.00;
       liveAdc = 0;
+      connectedSince = null;
+      lastPacketTime = null;
+      packetTimestamps = [];
       if (wifiPollingInterval) {
         clearInterval(wifiPollingInterval);
         wifiPollingInterval = null;
@@ -1219,10 +1232,13 @@
       document.getElementById('connStatus').innerText = 'ESP32 OFFLINE';
       document.getElementById('liveDot').style.background = '#64748b';
       document.getElementById('liveDot').style.boxShadow = 'none';
+      document.getElementById('uptimeDisplay').innerText = 'UPTIME: 00:00:00';
 
       document.getElementById('cardVoltage').innerHTML = `0.00 <span class="metric-unit">V</span>`;
       document.getElementById('cardAdc').innerHTML = `0 <span class="metric-unit">/ 4095</span>`;
       document.getElementById('voltageDelta').innerText = `Device Disconnected`;
+      document.getElementById('cardThroughput').innerHTML = `0.0 <span class="metric-unit">Hz</span>`;
+      document.getElementById('lastUpdatedTime').innerText = `Offline`;
 
       const badge = document.getElementById('statusBadge');
       badge.innerText = 'OFFLINE';
@@ -1236,6 +1252,12 @@
       document.getElementById('cardNanoNt').innerHTML = `-- <span class="metric-unit">x 10^11 cm^-2</span>`;
       document.getElementById('cardNanoTheta').innerHTML = `-- <span class="metric-unit">%</span>`;
 
+      const infoStatus = document.getElementById('infoStatus');
+      if (infoStatus) {
+        infoStatus.innerText = 'Disconnected';
+        infoStatus.style.color = '#64748b';
+      }
+
       const banner = document.getElementById('criticalAlarmBanner');
       if (banner) banner.style.display = 'none';
 
@@ -1248,11 +1270,26 @@
         alert("WebSerial is supported in Google Chrome, Microsoft Edge, and Brave! Please open this dashboard in Chrome to connect directly to your ESP32 over USB.");
         return;
       }
+      if (streamMode === 'usb' && serialPort) {
+        try {
+          if (serialReader) {
+            await serialReader.cancel();
+            serialReader = null;
+          }
+          await serialPort.close();
+        } catch (e) {}
+        serialPort = null;
+        setDisconnectedState();
+        return;
+      }
       try {
         serialPort = await navigator.serial.requestPort();
         await serialPort.open({ baudRate: 115200 });
         streamMode = 'usb';
         isHardwareConnected = true;
+        connectedSince = Date.now();
+        lastPacketTime = Date.now();
+        packetTimestamps = [];
         
         const btn = document.getElementById('serialConnectBtn');
         btn.innerHTML = '<i data-lucide="check-circle-2" style="width: 15px;"></i><span>USB Active!</span>';
@@ -1261,10 +1298,15 @@
         document.getElementById('connStatus').innerText = 'ESP32 STREAMING (USB)';
         document.getElementById('liveDot').style.background = '#10b981';
         document.getElementById('liveDot').style.boxShadow = '0 0 10px #10b981';
+        const infoStatus = document.getElementById('infoStatus');
+        if (infoStatus) {
+          infoStatus.innerText = 'Connected & Streaming (USB)';
+          infoStatus.style.color = '#10b981';
+        }
         lucide.createIcons();
 
         const textDecoder = new TextDecoderStream();
-        serialPort.readable.pipeTo(textDecoder.writable);
+        const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable).catch(() => {});
         const reader = textDecoder.readable.getReader();
         serialReader = reader;
 
@@ -1274,14 +1316,14 @@
           if (done) break;
           if (value) {
             buf += value;
-            const lines = buf.split('\n');
+            const lines = buf.split(/\r?\n/);
             buf = lines.pop();
             for (const line of lines) {
               parseHardwareStream(line.trim());
             }
           }
         }
-        // If reader ends (device turned off or cable pulled)
+        await readableStreamClosed;
         setDisconnectedState();
       } catch (err) {
         console.error("WebSerial error:", err);
@@ -1304,6 +1346,8 @@
 
       alert("📶 Wi-Fi Hotspot Connection Instructions:\n\n1. Make sure your ESP32 device is POWERED ON.\n2. On your Mac or Phone, connect your Wi-Fi to network: 'NANO-AIR' (Password: password123)\n3. Once connected, click OK to start wireless data streaming from http://192.168.4.1!");
       streamMode = 'wifi';
+      connectedSince = Date.now();
+      packetTimestamps = [];
       document.getElementById('wifiConnectBtn').style.background = '#10b981';
       document.getElementById('wifiConnectBtn').style.color = '#ffffff';
       document.getElementById('connStatus').innerText = 'CONNECTING TO WI-FI...';
@@ -1323,19 +1367,20 @@
         const data = await res.json();
         
         isHardwareConnected = true;
+        if (!connectedSince) connectedSince = Date.now();
         document.getElementById('connStatus').innerText = 'ESP32 STREAMING (WI-FI 192.168.4.1)';
         document.getElementById('liveDot').style.background = '#00f0ff';
         document.getElementById('liveDot').style.boxShadow = '0 0 10px #00f0ff';
         
         updateTelemetryFromValues(data.voltage, data.adc);
       } catch (e) {
-        // Device is OFF or not connected to NANO-AIR
         isHardwareConnected = false;
         document.getElementById('connStatus').innerText = 'DEVICE IS OFF (NO WI-FI)';
         document.getElementById('liveDot').style.background = '#64748b';
         document.getElementById('liveDot').style.boxShadow = 'none';
         document.getElementById('cardVoltage').innerHTML = `0.00 <span class="metric-unit">V</span>`;
         document.getElementById('cardAdc').innerHTML = `0 <span class="metric-unit">/ 4095</span>`;
+        document.getElementById('cardThroughput').innerHTML = `0.0 <span class="metric-unit">Hz</span>`;
       }
     }
 
@@ -1347,6 +1392,9 @@
       } else {
         streamMode = 'demo';
         isHardwareConnected = true;
+        connectedSince = Date.now();
+        lastPacketTime = Date.now();
+        packetTimestamps = [];
         btn.innerHTML = '<i data-lucide="square" style="width: 15px;"></i><span>Stop Demo</span>';
         btn.style.background = 'rgba(16, 185, 129, 0.2)';
         btn.style.borderColor = '#10b981';
@@ -1358,20 +1406,31 @@
       lucide.createIcons();
     }
 
-    // Parse hardware serial stream from ESP32
+    // Parse hardware serial stream from ESP32 safely
     function parseHardwareStream(line) {
-      if (!line.includes("Raw ADC Value:")) return;
-      const mAdc = line.match(/Raw ADC Value:\s*(\d+)/);
-      const mV = line.match(/Voltage:\s*([\d\.]+)/);
-      if (!mV) return;
+      if (!line) return;
+      const mV = line.match(/Voltage:\s*([\d\.]+)/i);
+      const mAdc = line.match(/Raw ADC Value:\s*(\d+)/i);
+      if (!mV && !mAdc) return;
 
-      const adc = parseInt(mAdc[1]);
-      const v = parseFloat(mV[1]);
+      const v = mV ? parseFloat(mV[1]) : (parseInt(mAdc[1]) / 4095.0) * 3.3;
+      const adc = mAdc ? parseInt(mAdc[1]) : Math.round((v / 3.3) * 4095);
+      if (Number.isNaN(v)) return;
       updateTelemetryFromValues(v, adc);
     }
 
     // Core physics calculations and UI updater
     function updateTelemetryFromValues(v, adc) {
+      if (isPaused) return;
+
+      const now = Date.now();
+      lastPacketTime = now;
+      packetTimestamps.push(now);
+      packetTimestamps = packetTimestamps.filter(t => now - t <= 5000);
+      const rateHz = packetTimestamps.length > 1
+        ? (packetTimestamps.length - 1) / ((now - packetTimestamps[0]) / 1000.0)
+        : 1.0;
+
       liveVoltage = v;
       liveAdc = adc;
 
@@ -1401,7 +1460,7 @@
         connected: isHardwareConnected,
         voltage: v,
         adc: adc,
-        sample_rate: 1.0,
+        sample_rate: rateHz,
         status: status,
         category: category,
         color: color,
@@ -1422,6 +1481,8 @@
       document.getElementById('cardVoltage').innerHTML = `${d.voltage.toFixed(2)} <span class="metric-unit">V</span>`;
       document.getElementById('cardAdc').innerHTML = `${d.adc} <span class="metric-unit">/ 4095</span>`;
       document.getElementById('voltageDelta').innerText = `Trend: ${d.trend}`;
+      document.getElementById('cardThroughput').innerHTML = `${(d.sample_rate || 1.0).toFixed(1)} <span class="metric-unit">Hz</span>`;
+      document.getElementById('lastUpdatedTime').innerText = `Updated 0s ago`;
 
       const badge = document.getElementById('statusBadge');
       badge.innerText = d.category;
@@ -1439,13 +1500,24 @@
       document.getElementById('benchAvg').innerHTML = `${d.avg_v.toFixed(2)} <span class="metric-unit">V</span>`;
       document.getElementById('benchMax').innerHTML = `${d.max_v.toFixed(2)} <span class="metric-unit">V</span>`;
 
-      // Update Tab 1 & Tab Nano elements if present
       const tabW = document.getElementById('tabNanoWdep');
       if (tabW) tabW.innerText = d.nano_wdep.toFixed(2) + ' nm';
       const tabV = document.getElementById('tabNanoVs');
       if (tabV) tabV.innerText = d.nano_vs.toFixed(0) + ' meV';
       const tabNt = document.getElementById('tabNanoNt');
       if (tabNt) tabNt.innerText = d.nano_nt.toFixed(2) + ' x 10^11 cm^-2';
+      const tabCore = document.getElementById('tabNanoCore');
+      if (tabCore) tabCore.innerText = Math.max(0.5, 15.0 - d.nano_wdep * 0.45).toFixed(2) + ' nm';
+      const svgWdep = document.getElementById('svgWdepVal');
+      if (svgWdep) svgWdep.innerText = d.nano_wdep.toFixed(1) + ' nm';
+      const calibLive = document.getElementById('calibLive');
+      if (calibLive) calibLive.innerText = d.voltage.toFixed(2) + ' V';
+
+      const depR = Math.max(28, Math.min(62, 25 + d.nano_wdep * 1.1));
+      const c1 = document.getElementById('svgDepletion1');
+      const c2 = document.getElementById('svgDepletion2');
+      if (c1) c1.setAttribute('r', depR.toFixed(1));
+      if (c2) c2.setAttribute('r', depR.toFixed(1));
 
       if (liveChart) {
         liveChart.data.labels.push(d.time_str);
@@ -1498,7 +1570,7 @@
       } else if (topic === 'smoke') {
         el.innerHTML = `🔥 <strong>How to Test Smoke Safely:</strong> <u>Never use an open flame directly on the sensor</u>—direct fire will melt the wires and ruin the ESP32! Instead: blow out an incense stick or match and hold the smoke trail <strong>10 cm (4 inches)</strong> away from the metal mesh!`;
       } else if (topic === 'nanotech') {
-        el.innerHTML = `🧬 <strong>15nm Nanotechnology in Plain English:</strong> Inside the metal cap are microscopic tin dioxide crystals (only <strong>15 nanometers wide</strong>). In clean air, invisible oxygen shields (<em>W_dep ≈ 6.8 nm</em>) choke electric flow. When smoke hits, it neutralizes the oxygen, the barrier collapses to ~1.8 nm, and electricity rushes through!`;
+        el.innerHTML = `🧬 <strong>15nm Nanotechnology in Plain English:</strong> Inside the metal cap are microscopic tin dioxide crystals (only <strong>15 nanometers wide</strong>). In clean air, invisible oxygen shields (<em>W_dep</em>) choke electric flow. When smoke hits, it neutralizes the oxygen, the barrier collapses, and electricity rushes through!`;
       } else if (topic === 'hardware') {
         el.innerHTML = streamMode === 'usb' ? 
           `🩺 <strong>Hardware Health: EXCELLENT!</strong> ESP32 is actively communicating over USB at 115200 baud. GPIO 34 analog reading is ${v.toFixed(2)} V (strictly safe under 3.3V limit).` :
@@ -1565,11 +1637,11 @@
       }
 
       if (q.includes("nano") || q.includes("depletion") || q.includes("barrier") || q.includes("sno2") || q.includes("physics")) {
-        return "🧬 Nanotechnology Physics: The MQ-135 is coated with microscopic Tin Dioxide (SnO2) nanoparticles (~15 nanometers wide). In fresh air, oxygen molecules trap electrons, creating an invisible electric barrier (Space-Charge Depletion Width, W_dep ≈ 6.8 nm) that blocks electricity. When smoke or gas touches the surface, the oxygen barrier collapses (< 2 nm), letting electricity rush through and raising the voltage!";
+        return "🧬 Nanotechnology Physics: The MQ-135 is coated with microscopic Tin Dioxide (SnO2) nanoparticles (~15 nanometers wide). In fresh air, oxygen molecules trap electrons, creating an invisible electric barrier (Space-Charge Depletion Width, W_dep) that blocks electricity. When smoke or gas touches the surface, the oxygen barrier collapses, letting electricity rush through and raising the voltage!";
       }
 
       if (q.includes("voltage") || q.includes("reading") || q.includes("mean") || q.includes("adc")) {
-        return `⚡ Understanding Sensor Readings: The MQ-135 outputs an analog voltage between 0V and 3.3V into ESP32 GPIO 34. In clean ambient air, it rests at a baseline around 0.14 V to 0.35 V (Raw ADC ~ 180-400). As gas or smoke enters the room, the voltage climbs upwards. Currently reading ${v.toFixed(2)} V.`;
+        return `⚡ Understanding Sensor Readings: The MQ-135 outputs an analog voltage between 0V and 3.3V into ESP32 GPIO 34. In clean ambient air, it rests at a baseline around 0.14 V to 0.35 V. As gas or smoke enters the room, the voltage climbs upwards. Currently reading ${v.toFixed(2)} V.`;
       }
 
       if (q.includes("warm") || q.includes("heat") || q.includes("hot") || q.includes("preheat") || q.includes("stabiliz")) {
@@ -1595,17 +1667,82 @@
       return `✨ NANO AI Advisor: Your sensor is currently reading ${v.toFixed(2)} V under ${v < 0.9 ? 'Clean & Safe' : (v < 1.4 ? 'Moderate' : 'Elevated')} conditions. Ask me how to test smoke safely, what the voltage numbers mean, or how the 15nm nanotechnology works!`;
     }
 
-    // Master Live Loop (ONLY generates data if user explicitly turned on Demo Simulation)
-    setInterval(() => {
+    // Master 1-Second Loop: Updates Uptime, Last-Updated Age, Preheat Bar, Localhost & Demo
+    setInterval(async () => {
+      const now = Date.now();
+
+      // Update Uptime & Preheat Lifecycle whenever connected
+      if (connectedSince && (isHardwareConnected || streamMode === 'demo')) {
+        const elapsedMs = now - connectedSince;
+        document.getElementById('uptimeDisplay').innerText = formatUptime(elapsedMs);
+        const pct = Math.min(100, Math.round((elapsedMs / 180000) * 100));
+        const bar = document.getElementById('warmupProgressBar');
+        const txt = document.getElementById('warmupText');
+        if (bar) bar.style.width = pct + '%';
+        if (txt) txt.innerText = `${pct}% Stabilized`;
+      }
+
+      // Update "Updated Xs ago" and detect stalled USB stream
+      if (lastPacketTime && (isHardwareConnected || streamMode === 'demo')) {
+        const ageSec = Math.floor((now - lastPacketTime) / 1000);
+        document.getElementById('lastUpdatedTime').innerText = `Updated ${ageSec}s ago`;
+        if (streamMode === 'usb' && ageSec >= 4) {
+          document.getElementById('cardThroughput').innerHTML = `0.0 <span class="metric-unit">Hz</span>`;
+          document.getElementById('connStatus').innerText = 'USB IDLE / NO DATA';
+          document.getElementById('liveDot').style.background = '#f59e0b';
+        }
+      }
+
       if (isPaused) return;
 
+      // Demo simulation (ONLY if user explicitly enabled it)
       if (streamMode === 'demo') {
         simAngle += 0.15;
         let baseV = 0.14 + 0.025 * Math.sin(simAngle) + 0.008 * Math.cos(simAngle * 2.3);
         const simAdc = Math.round((baseV / 3.3) * 4095);
         updateTelemetryFromValues(baseV, simAdc);
+        return;
       }
-      // When device is OFF / disconnected: NO READINGS ARE GENERATED!
+
+      // Local Python server polling (when running on localhost / 127.0.0.1)
+      if (!window.location.hostname.includes("github.io") && (streamMode === 'disconnected' || streamMode === 'local')) {
+        try {
+          const res = await fetch('/api/telemetry');
+          const data = await res.json();
+          if (data.connected) {
+            streamMode = 'local';
+            isHardwareConnected = true;
+            if (!connectedSince) connectedSince = now;
+            lastPacketTime = now;
+            liveVoltage = data.voltage;
+            liveAdc = data.adc;
+            applyTelemetryData({
+              connected: true,
+              voltage: data.voltage,
+              adc: data.adc,
+              sample_rate: data.sample_rate || 1.0,
+              status: data.status,
+              category: data.category,
+              color: data.color,
+              smoke_alarm: data.smoke_alarm,
+              trend: data.trend,
+              min_v: data.min_v,
+              max_v: data.max_v,
+              avg_v: data.avg_v,
+              nano_wdep: data.nano_wdep,
+              nano_vs: data.nano_vs,
+              nano_nt: data.nano_nt,
+              nano_theta: data.nano_theta,
+              time_str: new Date().toLocaleTimeString()
+            });
+            document.getElementById('connStatus').innerText = 'ESP32 STREAMING (LOCAL)';
+            document.getElementById('liveDot').style.background = '#10b981';
+            document.getElementById('liveDot').style.boxShadow = '0 0 10px #10b981';
+          } else if (streamMode === 'local') {
+            setDisconnectedState();
+          }
+        } catch (e) {}
+      }
     }, 1000);
 
     // Initial startup: STRICTLY OFFLINE (0.00 V)
