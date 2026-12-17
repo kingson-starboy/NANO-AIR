@@ -1422,6 +1422,7 @@
             <button class="chip" onclick="setVoiceLang('en-IN', this)" id="langEnBtn" style="border-color:#ff5a1f;color:#ffffff;">English / Tanglish</button>
             <button class="chip" onclick="setVoiceLang('ta-IN', this)" id="langTaBtn">தமிழ் (Tamil)</button>
             <button class="chip" onclick="toggleVoiceReply()" id="voiceReplyToggle">🔊 Voice Reply: ON</button>
+            <button class="chip" onclick="cycleVoiceSpeed()" id="voiceSpeedBtn">🎙️ Speed: Calm (0.85x)</button>
             <button class="chip" onclick="configureGeminiKey()" id="geminiKeyBtn" style="border-color:rgba(16,185,129,0.5);color:#6ee7b7;">⚡ Gemini AI: Active</button>
           </div>
         </div>
@@ -2080,14 +2081,79 @@
       if (!voiceReplyEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
     }
 
+    let voiceSpeed = 0.85;
+    let speechDetectedInSession = false;
+    let silenceStartMs = 0;
+
+    function cycleVoiceSpeed() {
+      const btn = document.getElementById('voiceSpeedBtn');
+      if (voiceSpeed <= 0.86) {
+        voiceSpeed = 0.96;
+        if (btn) btn.innerText = '🎙️ Speed: Normal (0.96x)';
+      } else if (voiceSpeed <= 0.97) {
+        voiceSpeed = 0.76;
+        if (btn) btn.innerText = '🎙️ Speed: Slow (0.76x)';
+      } else {
+        voiceSpeed = 0.85;
+        if (btn) btn.innerText = '🎙️ Speed: Calm (0.85x)';
+      }
+    }
+
+    function formatBubbleHtml(text) {
+      const escaped = (text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return escaped
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function cleanForSpeech(text) {
+      return (text || '')
+        .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+        .replace(/[*_`#]/g, '')
+        .replace(/(\d+(?:\.\d+)?)\s*V\b/g, '$1 volts')
+        .replace(/\bSnO2\b/gi, 'tin dioxide')
+        .replace(/\bW_dep\b/gi, 'depletion width')
+        .replace(/(\d+(?:\.\d+)?)\s*nm\b/gi, '$1 nanometer')
+        .replace(/\s*\/\s*/g, ' or ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function pickBestVoice(lang) {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      if (lang === 'ta-IN') {
+        return voices.find(v => /ta[-_]?IN/i.test(v.lang)) || voices.find(v => /en[-_]?IN/i.test(v.lang)) || voices[0];
+      }
+      // Prefer clear natural English / Indian English voices
+      return voices.find(v => /en[-_]?IN/i.test(v.lang) && /natural|google|rishi|veena|lekha/i.test(v.name))
+        || voices.find(v => /en[-_]?IN/i.test(v.lang))
+        || voices.find(v => /en[-_](US|GB)/i.test(v.lang) && /natural|google|samantha|daniel/i.test(v.name))
+        || voices.find(v => /^en/i.test(v.lang))
+        || voices[0];
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+    }
+
     function speakText(text) {
       if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
-        const clean = text.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim();
+        const clean = cleanForSpeech(text);
+        if (!clean) return;
         const utter = new SpeechSynthesisUtterance(clean);
         utter.lang = voiceLang;
-        utter.rate = 1.04;
+        utter.rate = voiceSpeed;
+        utter.pitch = 1.0;
+        const chosen = pickBestVoice(voiceLang);
+        if (chosen) utter.voice = chosen;
         const sphere = document.getElementById('voiceSphere');
         utter.onstart = () => { if (sphere) sphere.classList.add('speaking'); };
         utter.onend = () => { if (sphere) sphere.classList.remove('speaking'); };
@@ -2113,6 +2179,17 @@
       }
     }
 
+    function finishListeningNow() {
+      if (!isListening) return;
+      isListening = false;
+      if (recognition) { try { recognition.stop(); } catch (e) {} }
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        try { mediaRecorder.stop(); } catch (e) {}
+      } else {
+        stopMicVisualizer();
+      }
+    }
+
     function startMicVisualizer(stream) {
       try {
         micAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2122,6 +2199,9 @@
         src.connect(micAnalyser);
         const data = new Uint8Array(micAnalyser.frequencyBinCount);
         const sphere = document.getElementById('voiceSphere');
+        speechDetectedInSession = false;
+        silenceStartMs = 0;
+        const listenStartedAt = Date.now();
 
         function tick() {
           if (!isListening) return;
@@ -2131,6 +2211,23 @@
           const avg = sum / data.length;
           const scale = 1.02 + Math.min(0.18, (avg / 255) * 0.28);
           if (sphere) sphere.style.transform = `scale(${scale.toFixed(3)})`;
+
+          const now = Date.now();
+          // Hands-free Voice Activity Detection (auto-send after 1.35s silence once spoken)
+          if (avg > 16) {
+            speechDetectedInSession = true;
+            silenceStartMs = 0;
+          } else if (speechDetectedInSession) {
+            if (!silenceStartMs) silenceStartMs = now;
+            if (now - silenceStartMs > 1350) {
+              finishListeningNow();
+              return;
+            }
+          } else if (now - listenStartedAt > 10000) {
+            finishListeningNow();
+            return;
+          }
+
           micAnimFrame = requestAnimationFrame(tick);
         }
         tick();
@@ -2141,22 +2238,19 @@
       const pill = document.getElementById('orbPromptPill');
       const sphere = document.getElementById('voiceSphere');
 
+      // Stop any ongoing TTS immediately when user taps the orb
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (sphere) sphere.classList.remove('speaking');
+
       // Second tap stops listening and processes captured voice
       if (isListening) {
-        isListening = false;
-        if (recognition) { try { recognition.stop(); } catch (e) {} }
-        if (mediaRecorder && mediaRecorder.state === 'recording') {
-          try { mediaRecorder.stop(); } catch (e) {}
-        } else {
-          stopMicVisualizer();
-        }
+        finishListeningNow();
         return;
       }
 
       transcriptCaptured = '';
       audioChunks = [];
 
-      // Step 1: Request real microphone permission & start live audio pulse
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         if (pill) pill.innerText = '🎙️ Mic not supported in this view — type below or use Chrome!';
         const input = document.getElementById('chatInput');
@@ -2173,10 +2267,9 @@
 
       isListening = true;
       if (sphere) sphere.classList.add('listening');
-      if (pill) pill.innerText = '🎙️ Listening... Speak now! (Tap orb again to send)';
+      if (pill) pill.innerText = '🎙️ Listening... Speak naturally (auto-sends when you pause)';
       startMicVisualizer(mediaStream);
 
-      // Step 2: Start MediaRecorder as universal audio capture for Gemini Multimodal
       try {
         const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
         mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
@@ -2201,7 +2294,6 @@
         mediaRecorder.start();
       } catch (e) {}
 
-      // Step 3: Also start Web SpeechRecognition for instant live captions
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (SpeechRec) {
         try {
@@ -2215,23 +2307,14 @@
             transcriptCaptured = text;
             if (pill) pill.innerText = `“${text}”`;
             if (event.results[event.results.length - 1].isFinal && isListening) {
-              isListening = false;
-              if (mediaRecorder && mediaRecorder.state === 'recording') {
-                mediaRecorder.stop();
-              }
+              finishListeningNow();
             }
           };
 
-          recognition.onerror = () => {
-            // Do not abort! MediaRecorder will still capture audio for Gemini Multimodal
-          };
-
+          recognition.onerror = () => {};
           recognition.onend = () => {
             if (isListening && transcriptCaptured.trim()) {
-              isListening = false;
-              if (mediaRecorder && mediaRecorder.state === 'recording') {
-                mediaRecorder.stop();
-              }
+              finishListeningNow();
             }
           };
 
@@ -2253,13 +2336,13 @@
 
     async function callGeminiFullForce(userText, audioBase64 = null, audioMime = null) {
       if (!geminiApiKey) return null;
-      const sysPrompt = `You are NANO AIR, an interactive, friendly, ultra-smart AI environmental & nanotechnology advisor embedded in an ESP32 + MQ-135 IoT dashboard.
+      const sysPrompt = `You are NANO AIR, a warm, conversational AI environmental & nanotechnology voice assistant embedded in an ESP32 + MQ-135 IoT dashboard.
 Live Sensor Telemetry: ${buildTelemetryContext()}.
 Rules:
-1. Reply concisely (2-4 sentences), clearly, and conversationally.
+1. Reply naturally in 2-3 short, spoken-friendly sentences. Do NOT use markdown asterisks (**), bullet lists, or slashes (/).
 2. Match the user's language automatically: if they speak/write in Tamil, Tanglish (Tamil in English letters), or English, reply in that exact same style!
-3. Never fabricate sensor readings—always use the exact Live Voltage and Hardware State provided above. If the device is OFFLINE, tell them clearly it is off/disconnected.
-4. Keep safety in mind: never suggest putting the sensor in an open flame.`;
+3. Always use the exact Live Voltage and Hardware State provided above. If the device is OFFLINE, tell them clearly it is off or disconnected.
+4. Never suggest putting the sensor in an open flame.`;
 
       const userParts = [];
       if (audioBase64 && audioMime) {
@@ -2281,7 +2364,7 @@ Rules:
           body: JSON.stringify({
             system_instruction: { parts: [{ text: sysPrompt }] },
             contents: contents,
-            generationConfig: { temperature: 0.7, maxOutputTokens: 280 }
+            generationConfig: { temperature: 0.7, maxOutputTokens: 240 }
           })
         });
         if (!res.ok) return null;
@@ -2323,7 +2406,7 @@ Rules:
         reply = generateNanoAiResponse('air quality status');
       }
 
-      loadingBubble.innerText = reply;
+      loadingBubble.innerHTML = formatBubbleHtml(reply);
       container.scrollTop = container.scrollHeight;
       if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
       speakText(reply);
@@ -2371,7 +2454,7 @@ Rules:
         reply = generateNanoAiResponse(text);
       }
 
-      loadingBubble.innerText = reply;
+      loadingBubble.innerHTML = formatBubbleHtml(reply);
       container.scrollTop = container.scrollHeight;
       if (fromVoice) {
         if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
