@@ -1422,7 +1422,7 @@
             <button class="chip" onclick="setVoiceLang('en-IN', this)" id="langEnBtn" style="border-color:#ff5a1f;color:#ffffff;">English / Tanglish</button>
             <button class="chip" onclick="setVoiceLang('ta-IN', this)" id="langTaBtn">தமிழ் (Tamil)</button>
             <button class="chip" onclick="toggleVoiceReply()" id="voiceReplyToggle">🔊 Voice Reply: ON</button>
-            <button class="chip" onclick="cycleVoiceSpeed()" id="voiceSpeedBtn">🎙️ Speed: Calm (0.85x)</button>
+            <button class="chip" onclick="cycleVoiceSpeed()" id="voiceSpeedBtn">🎙️ Speed: Natural (1.0x)</button>
             <button class="chip" onclick="configureGeminiKey()" id="geminiKeyBtn" style="border-color:rgba(16,185,129,0.5);color:#6ee7b7;">⚡ Gemini AI: Active</button>
           </div>
         </div>
@@ -2078,24 +2078,44 @@
       voiceReplyEnabled = !voiceReplyEnabled;
       const btn = document.getElementById('voiceReplyToggle');
       if (btn) btn.innerText = voiceReplyEnabled ? '🔊 Voice Reply: ON' : '🔇 Voice Reply: OFF';
-      if (!voiceReplyEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+      if (!voiceReplyEnabled) stopSpeakingNow();
     }
 
-    let voiceSpeed = 0.85;
+    let voiceSpeed = 1.0;
     let speechDetectedInSession = false;
     let silenceStartMs = 0;
+    let ttsAudioCtx = null;
+    let ttsSourceNode = null;
+    let ttsRequestToken = 0;
+    const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+
+    function stopSpeakingNow() {
+      ttsRequestToken++;
+      if (ttsSourceNode) {
+        try { ttsSourceNode.stop(); } catch (e) {}
+        ttsSourceNode = null;
+      }
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      const sphere = document.getElementById('voiceSphere');
+      if (sphere) sphere.classList.remove('speaking');
+    }
 
     function cycleVoiceSpeed() {
       const btn = document.getElementById('voiceSpeedBtn');
-      if (voiceSpeed <= 0.86) {
-        voiceSpeed = 0.96;
-        if (btn) btn.innerText = '🎙️ Speed: Normal (0.96x)';
-      } else if (voiceSpeed <= 0.97) {
-        voiceSpeed = 0.76;
-        if (btn) btn.innerText = '🎙️ Speed: Slow (0.76x)';
+      if (voiceSpeed >= 0.99 && voiceSpeed <= 1.02) {
+        voiceSpeed = 0.90;
+        if (btn) btn.innerText = '🎙️ Speed: Calm (0.90x)';
+      } else if (voiceSpeed < 0.95) {
+        voiceSpeed = 1.12;
+        if (btn) btn.innerText = '🎙️ Speed: Brisk (1.12x)';
       } else {
-        voiceSpeed = 0.85;
-        if (btn) btn.innerText = '🎙️ Speed: Calm (0.85x)';
+        voiceSpeed = 1.0;
+        if (btn) btn.innerText = '🎙️ Speed: Natural (1.0x)';
+      }
+      if (ttsSourceNode) {
+        try { ttsSourceNode.playbackRate.value = voiceSpeed; } catch (e) {}
       }
     }
 
@@ -2130,10 +2150,8 @@
       if (lang === 'ta-IN') {
         return voices.find(v => /ta[-_]?IN/i.test(v.lang)) || voices.find(v => /en[-_]?IN/i.test(v.lang)) || voices[0];
       }
-      // Prefer clear natural English / Indian English voices
       return voices.find(v => /en[-_]?IN/i.test(v.lang) && /natural|google|rishi|veena|lekha/i.test(v.name))
         || voices.find(v => /en[-_]?IN/i.test(v.lang))
-        || voices.find(v => /en[-_](US|GB)/i.test(v.lang) && /natural|google|samantha|daniel/i.test(v.name))
         || voices.find(v => /^en/i.test(v.lang))
         || voices[0];
     }
@@ -2142,16 +2160,13 @@
       window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
     }
 
-    function speakText(text) {
-      if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
+    function speakFallbackBrowser(cleanText) {
+      if (!('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
-        const clean = cleanForSpeech(text);
-        if (!clean) return;
-        const utter = new SpeechSynthesisUtterance(clean);
+        const utter = new SpeechSynthesisUtterance(cleanText);
         utter.lang = voiceLang;
-        utter.rate = voiceSpeed;
-        utter.pitch = 1.0;
+        utter.rate = Math.min(0.95, voiceSpeed * 0.88);
         const chosen = pickBestVoice(voiceLang);
         if (chosen) utter.voice = chosen;
         const sphere = document.getElementById('voiceSphere');
@@ -2160,6 +2175,90 @@
         utter.onerror = () => { if (sphere) sphere.classList.remove('speaking'); };
         window.speechSynthesis.speak(utter);
       } catch (e) {}
+    }
+
+    async function speakText(text) {
+      if (!voiceReplyEnabled) return;
+      stopSpeakingNow();
+      const myToken = ttsRequestToken;
+      const clean = cleanForSpeech(text);
+      if (!clean) return;
+
+      const sphere = document.getElementById('voiceSphere');
+
+      if (geminiApiKey) {
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `Speak this warmly, smoothly, and naturally like a helpful human assistant: ${clean}` }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: 'Aoede' }
+                  }
+                }
+              }
+            })
+          });
+
+          if (myToken !== ttsRequestToken) return;
+
+          if (res.ok) {
+            const data = await res.json();
+            const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData && p.inlineData.data);
+            if (part && part.inlineData) {
+              const b64 = part.inlineData.data;
+              const mime = part.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000';
+              const rateMatch = mime.match(/rate=(\d+)/i);
+              const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+
+              const binStr = atob(b64);
+              const byteLen = binStr.length;
+              const bytes = new Uint8Array(byteLen);
+              for (let i = 0; i < byteLen; i++) bytes[i] = binStr.charCodeAt(i);
+
+              if (!ttsAudioCtx) {
+                ttsAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+              }
+              if (ttsAudioCtx.state === 'suspended') {
+                await ttsAudioCtx.resume();
+              }
+
+              // Convert 16-bit little-endian PCM to Float32 AudioBuffer
+              const sampleCount = Math.floor(byteLen / 2);
+              const audioBuffer = ttsAudioCtx.createBuffer(1, sampleCount, sampleRate);
+              const channel = audioBuffer.getChannelData(0);
+              const view = new DataView(bytes.buffer);
+              for (let i = 0; i < sampleCount; i++) {
+                channel[i] = view.getInt16(i * 2, true) / 32768.0;
+              }
+
+              if (myToken !== ttsRequestToken) return;
+
+              const src = ttsAudioCtx.createBufferSource();
+              src.buffer = audioBuffer;
+              src.playbackRate.value = voiceSpeed;
+              src.connect(ttsAudioCtx.destination);
+              ttsSourceNode = src;
+
+              if (sphere) sphere.classList.add('speaking');
+              src.onended = () => {
+                if (ttsSourceNode === src) ttsSourceNode = null;
+                if (sphere) sphere.classList.remove('speaking');
+              };
+              src.start(0);
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (myToken === ttsRequestToken) {
+        speakFallbackBrowser(clean);
+      }
     }
 
     function stopMicVisualizer() {
@@ -2239,8 +2338,7 @@
       const sphere = document.getElementById('voiceSphere');
 
       // Stop any ongoing TTS immediately when user taps the orb
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      if (sphere) sphere.classList.remove('speaking');
+      stopSpeakingNow();
 
       // Second tap stops listening and processes captured voice
       if (isListening) {
