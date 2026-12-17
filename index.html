@@ -916,6 +916,79 @@
       60%  { width: 78%; }
       100% { width: 100%; }
     }
+
+    /* Demo Hazard Test Bar & Liquid Glass Pop-Up Modal */
+    #demoHazardBar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+      padding: 0.85rem 1.2rem;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(34, 24, 20, 0.72), rgba(14, 13, 14, 0.65));
+      backdrop-filter: blur(18px) saturate(175%);
+      -webkit-backdrop-filter: blur(18px) saturate(175%);
+      border: 1px solid rgba(255, 90, 31, 0.38);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+    .demo-kbd {
+      display: inline-block;
+      padding: 0.1rem 0.42rem;
+      margin-left: 0.25rem;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+    #hazardPopupOverlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9500;
+      background: rgba(3, 3, 4, 0.55);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+    #hazardPopupOverlay.show {
+      display: flex;
+      animation: fadeInGlass 0.25s ease;
+    }
+    .hazard-popup-card {
+      max-width: 440px;
+      width: 100%;
+      border-radius: 26px;
+      padding: 1.8rem 1.6rem;
+      text-align: center;
+      background: linear-gradient(155deg, rgba(45, 16, 14, 0.88), rgba(14, 10, 10, 0.92));
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      border: 1px solid rgba(248, 113, 113, 0.65);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.35),
+        0 0 65px rgba(239, 68, 68, 0.48),
+        0 24px 48px rgba(0, 0, 0, 0.85);
+    }
+    .hazard-popup-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 1rem;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.45);
+      animation: emergencyFlash 0.7s infinite alternate;
+    }
   </style>
 </head>
 <body>
@@ -948,6 +1021,21 @@
       setTimeout(dismissSplash, 2800);
     })();
   </script>
+  <!-- Hazard Pop-Up Alert Modal (Poison / Smoke) -->
+  <div id="hazardPopupOverlay" role="alertdialog" aria-modal="true">
+    <div class="hazard-popup-card" id="hazardPopupCard">
+      <div class="hazard-popup-icon" id="hazardPopupIcon">🚨</div>
+      <h2 id="hazardPopupTitle" style="font-size:1.3rem;font-weight:800;color:#ffffff;margin-bottom:0.5rem;">CRITICAL AIR HAZARD</h2>
+      <p id="hazardPopupMsg" style="font-size:0.9rem;color:#fecaca;line-height:1.5;margin-bottom:1.1rem;">Dangerous gas or smoke detected.</p>
+      <div id="hazardPopupMetrics" style="font-family:var(--font-mono);font-size:0.85rem;color:#fca5a5;background:rgba(0,0,0,0.35);padding:0.55rem 0.9rem;border-radius:12px;margin-bottom:1.25rem;border:1px solid rgba(248,113,113,0.25);">
+        Voltage: 0.00 V
+      </div>
+      <div style="display:flex;gap:0.65rem;justify-content:center;flex-wrap:wrap;">
+        <button class="btn-ack" onclick="acknowledgeAlert()" style="padding:0.65rem 1.4rem;">ACKNOWLEDGE &amp; MUTE</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Apple Liquid Glass Silk & Caustic Background -->
   <div class="liquid-bg" aria-hidden="true">
     <div class="liquid-orb orb-1"></div>
@@ -1059,14 +1147,33 @@
 
     <main class="nexus-content">
       
+      <!-- Demo Mode Hazard Test Options -->
+      <div id="demoHazardBar">
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <span style="font-size:0.82rem;font-weight:700;color:#ff8a4c;letter-spacing:0.04em;">🧪 DEMO TEST OPTIONS:</span>
+          <span style="font-size:0.76rem;color:var(--text-muted);">Trigger poison or smoke alerts with alarm sound &amp; popup</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+          <button class="btn-action" onclick="triggerDemoHazard('clean')" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;">
+            <span>🟢 Clean Air</span><span class="demo-kbd">C</span>
+          </button>
+          <button class="btn-action" onclick="triggerDemoHazard('poison')" style="background:rgba(168,85,247,0.20);border-color:rgba(192,132,252,0.55);color:#e9d5ff;">
+            <span>☠️ Test Poison Air</span><span class="demo-kbd">P</span>
+          </button>
+          <button class="btn-action" onclick="triggerDemoHazard('smoke')" style="background:rgba(239,68,68,0.22);border-color:rgba(248,113,113,0.60);color:#fecaca;">
+            <span>🔥 Test Smoke</span><span class="demo-kbd">S</span>
+          </button>
+        </div>
+      </div>
+
       <div id="criticalAlarmBanner">
         <div class="alarm-flex">
           <div>
             <h3 style="font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 0.5rem;">
               <i data-lucide="alert-triangle"></i>
-              <span>CRITICAL SMOKE / COMBUSTIBLE GAS DETECTED</span>
+              <span id="bannerTitle">CRITICAL SMOKE / COMBUSTIBLE GAS DETECTED</span>
             </h3>
-            <p style="font-size: 0.85rem; margin-top: 0.25rem;">Sensor voltage exceeded configured emergency threshold. Inspect physical area immediately.</p>
+            <p id="bannerSub" style="font-size: 0.85rem; margin-top: 0.25rem;">Sensor voltage exceeded configured emergency threshold. Inspect physical area immediately.</p>
           </div>
           <button class="btn-ack" onclick="acknowledgeAlert()">ACKNOWLEDGE & MUTE</button>
         </div>
@@ -1741,6 +1848,10 @@
     let totalV = 0.0;
     let wifiPollingInterval = null;
     let simAngle = 0;
+    let demoHazardType = 'clean'; // 'clean' | 'poison' | 'smoke'
+    let demoHazardTicks = 0;
+    let alertPopupShownForType = null;
+    let alertMutedForEvent = false;
     let connectedSince = null;
     let lastPacketTime = null;
     let packetTimestamps = [];
@@ -1824,6 +1935,14 @@
         infoStatus.style.color = '#64748b';
       }
 
+      demoHazardType = 'clean';
+      demoHazardTicks = 0;
+      alertPopupShownForType = null;
+      alertMutedForEvent = false;
+      const demoBar = document.getElementById('demoHazardBar');
+      if (demoBar) demoBar.style.display = 'none';
+      const popup = document.getElementById('hazardPopupOverlay');
+      if (popup) popup.classList.remove('show');
       const banner = document.getElementById('criticalAlarmBanner');
       if (banner) banner.style.display = 'none';
 
@@ -1956,8 +2075,16 @@
       if (streamMode === 'demo') {
         setDisconnectedState();
       } else {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) {}
         streamMode = 'demo';
         isHardwareConnected = true;
+        demoHazardType = 'clean';
+        demoHazardTicks = 0;
+        alertPopupShownForType = null;
+        alertMutedForEvent = false;
         connectedSince = Date.now();
         lastPacketTime = Date.now();
         packetTimestamps = [];
@@ -1968,9 +2095,45 @@
         document.getElementById('connStatus').innerText = 'DEMO SIMULATION ACTIVE';
         document.getElementById('liveDot').style.background = '#10b981';
         document.getElementById('liveDot').style.boxShadow = '0 0 10px #10b981';
+        const demoBar = document.getElementById('demoHazardBar');
+        if (demoBar) demoBar.style.display = 'flex';
       }
       lucide.createIcons();
     }
+
+    function triggerDemoHazard(type) {
+      if (streamMode !== 'demo') toggleDemoMode();
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+      alertMutedForEvent = false;
+      alertPopupShownForType = null;
+      demoHazardType = type;
+      if (type === 'clean') {
+        demoHazardTicks = 0;
+        const popup = document.getElementById('hazardPopupOverlay');
+        if (popup) popup.classList.remove('show');
+        updateTelemetryFromValues(0.14, 174);
+      } else if (type === 'poison') {
+        demoHazardTicks = 10;
+        updateTelemetryFromValues(2.25, 2792);
+      } else if (type === 'smoke') {
+        demoHazardTicks = 10;
+        updateTelemetryFromValues(1.80, 2234);
+      }
+    }
+
+    // Keyboard shortcuts in Demo Mode: P = Poison, S = Smoke, C = Clean Air
+    document.addEventListener('keydown', (e) => {
+      if (streamMode !== 'demo') return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea') return;
+      const k = e.key.toLowerCase();
+      if (k === 'p') triggerDemoHazard('poison');
+      else if (k === 's') triggerDemoHazard('smoke');
+      else if (k === 'c') triggerDemoHazard('clean');
+    });
 
     // Parse hardware serial stream from ESP32 safely
     function parseHardwareStream(line) {
@@ -2017,10 +2180,14 @@
       const nano_nt = (1e18 * w_m * 100) / 1e11;
       const nano_theta = Math.min(100.0, Math.max(5.0, (nano_vs / 650.0) * 100.0));
 
+      const isPoison = (streamMode === 'demo' && demoHazardType === 'poison' && v >= 1.40) || (v >= 2.10);
       const isAlarm = (v >= 1.40);
-      const status = isAlarm ? "CRITICAL SMOKE / HIGH GAS HAZARD" : (v > 0.90 ? "Moderate Gas / Odor" : "Clean Atmosphere");
-      const category = isAlarm ? "Critical" : (v > 0.90 ? "Moderate" : "Normal");
-      const color = isAlarm ? "#ef4444" : (v > 0.90 ? "#f59e0b" : "#10b981");
+      const hazardKind = isPoison ? 'poison' : (isAlarm ? 'smoke' : 'none');
+      const status = isPoison
+        ? "CRITICAL: THE AIR IS POISONED!"
+        : (isAlarm ? "WARNING: THE AIR HAS SMOKE!" : (v > 0.90 ? "Moderate Gas / Odor" : "Clean Atmosphere"));
+      const category = isPoison ? "POISONED" : (isAlarm ? "SMOKE" : (v > 0.90 ? "Moderate" : "Normal"));
+      const color = isPoison ? "#c084fc" : (isAlarm ? "#ef4444" : (v > 0.90 ? "#f59e0b" : "#10b981"));
 
       applyTelemetryData({
         connected: isHardwareConnected,
@@ -2031,6 +2198,7 @@
         category: category,
         color: color,
         smoke_alarm: isAlarm,
+        hazard_kind: hazardKind,
         trend: v > 0.9 ? "Rising" : "Stable",
         min_v: sessionMinV,
         max_v: sessionMaxV,
@@ -2103,11 +2271,49 @@
       }
 
       const banner = document.getElementById('criticalAlarmBanner');
+      const bannerTitle = document.getElementById('bannerTitle');
+      const bannerSub = document.getElementById('bannerSub');
+      const popup = document.getElementById('hazardPopupOverlay');
+
       if (d.smoke_alarm) {
+        const isPoison = d.hazard_kind === 'poison';
+        if (bannerTitle) {
+          bannerTitle.innerText = isPoison
+            ? '☠️ DANGER: THE AIR IS POISONED (TOXIC GAS DETECTED)'
+            : '🔥 WARNING: THE AIR HAS SMOKE (HIGH SMOKE DETECTED)';
+        }
+        if (bannerSub) {
+          bannerSub.innerText = isPoison
+            ? `Toxic gas surge at ${d.voltage.toFixed(2)} V! Ventilate area and evacuate immediately.`
+            : `Smoke concentration spiked to ${d.voltage.toFixed(2)} V! Check surroundings immediately.`;
+        }
         banner.style.display = 'block';
-        playAlarmTone();
+
+        if (!alertMutedForEvent) {
+          playAlarmTone(d.hazard_kind);
+          if (popup && alertPopupShownForType !== d.hazard_kind) {
+            alertPopupShownForType = d.hazard_kind;
+            document.getElementById('hazardPopupIcon').innerText = isPoison ? '☠️' : '🔥';
+            document.getElementById('hazardPopupTitle').innerText = isPoison
+              ? 'THE AIR IS POISONED!'
+              : 'THE AIR HAS SMOKE!';
+            document.getElementById('hazardPopupMsg').innerText = isPoison
+              ? 'Dangerous poisonous / toxic gas detected in the air. Please ventilate the room immediately!'
+              : 'Heavy smoke particles detected in the air. Please check the area immediately!';
+            document.getElementById('hazardPopupMetrics').innerText =
+              `Voltage: ${d.voltage.toFixed(2)} V  |  ADC: ${d.adc} / 4095  |  W_dep: ${d.nano_wdep.toFixed(2)} nm`;
+            const card = document.getElementById('hazardPopupCard');
+            if (card) {
+              card.style.borderColor = isPoison ? 'rgba(192, 132, 252, 0.7)' : 'rgba(248, 113, 113, 0.7)';
+            }
+            popup.classList.add('show');
+          }
+        }
       } else {
         banner.style.display = 'none';
+        alertPopupShownForType = null;
+        alertMutedForEvent = false;
+        if (popup) popup.classList.remove('show');
       }
     }
 
@@ -2815,6 +3021,15 @@ Rules:
       if (streamMode === 'demo') {
         simAngle += 0.15;
         let baseV = 0.14 + 0.025 * Math.sin(simAngle) + 0.008 * Math.cos(simAngle * 2.3);
+        if (demoHazardTicks > 0) {
+          demoHazardTicks--;
+          if (demoHazardType === 'poison') {
+            baseV = 2.18 + 0.12 * Math.sin(simAngle * 2.0);
+          } else if (demoHazardType === 'smoke') {
+            baseV = 1.72 + 0.10 * Math.cos(simAngle * 2.0);
+          }
+          if (demoHazardTicks === 0) demoHazardType = 'clean';
+        }
         const simAdc = Math.round((baseV / 3.3) * 4095);
         updateTelemetryFromValues(baseV, simAdc);
         return;
@@ -2872,27 +3087,50 @@ Rules:
       lucide.createIcons();
     }
 
-    function playAlarmTone() {
+    function playAlarmTone(kind = 'smoke') {
       if (!audioEnabled) return;
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === 'suspended') audioCtx.resume();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.25);
-        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.25);
+        const t0 = audioCtx.currentTime;
+
+        if (kind === 'poison') {
+          // Distinct rapid 3-beep toxic gas alarm
+          [0, 0.16, 0.32].forEach((offset) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(1180, t0 + offset);
+            osc.frequency.exponentialRampToValueAtTime(680, t0 + offset + 0.11);
+            gain.gain.setValueAtTime(0.16, t0 + offset);
+            gain.gain.exponentialRampToValueAtTime(0.008, t0 + offset + 0.12);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(t0 + offset);
+            osc.stop(t0 + offset + 0.12);
+          });
+        } else {
+          // Urgent smoke siren sweep
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(880, t0);
+          osc.frequency.exponentialRampToValueAtTime(440, t0 + 0.28);
+          gain.gain.setValueAtTime(0.22, t0);
+          gain.gain.exponentialRampToValueAtTime(0.01, t0 + 0.28);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.28);
+        }
       } catch (e) {}
     }
 
     function acknowledgeAlert() {
+      alertMutedForEvent = true;
       document.getElementById('criticalAlarmBanner').style.display = 'none';
+      const popup = document.getElementById('hazardPopupOverlay');
+      if (popup) popup.classList.remove('show');
     }
 
     function togglePause() {
