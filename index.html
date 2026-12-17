@@ -838,9 +838,111 @@
     @media (max-width: 820px) {
       .orb-float-card { display: none; }
     }
+    /* Apple Liquid Glass App Splash Screen */
+    #nanoSplashLoader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.20) 0%, rgba(18, 12, 10, 0.96) 45%, #030304 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.1rem;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #nanoSplashLoader.hide {
+      opacity: 0;
+      transform: scale(1.03);
+      pointer-events: none;
+    }
+    .splash-emblem {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(255, 90, 31, 0.32), rgba(24, 18, 16, 0.72));
+      border: 1px solid rgba(255, 138, 76, 0.6);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.45),
+        0 0 42px rgba(255, 90, 31, 0.48),
+        0 18px 36px rgba(0, 0, 0, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: splashPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes splashPulse {
+      0%, 100% { transform: scale(1); box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), 0 0 38px rgba(255,90,31,0.42); }
+      50%      { transform: scale(1.06); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 58px rgba(255,90,31,0.72); }
+    }
+    .splash-title {
+      font-size: 1.85rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      background: linear-gradient(90deg, #ffffff 30%, #ff8a4c 68%, #ff5a1f 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .splash-sub {
+      font-size: 0.74rem;
+      color: #9ca3af;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-top: -0.55rem;
+    }
+    .splash-bar-track {
+      width: 210px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+      margin-top: 0.25rem;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+    .splash-bar-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #ff5a1f, #ff8a4c, #ffffff);
+      box-shadow: 0 0 12px rgba(255, 90, 31, 0.85);
+      animation: splashFill 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes splashFill {
+      0%   { width: 8%; }
+      60%  { width: 78%; }
+      100% { width: 100%; }
+    }
   </style>
 </head>
 <body>
+  <!-- App Launch Splash Screen -->
+  <div id="nanoSplashLoader" aria-label="Loading NANO AIR">
+    <div class="splash-emblem">
+      <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#ff8a4c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+      </svg>
+    </div>
+    <div class="splash-title">NANO AIR</div>
+    <div class="splash-sub">Initializing Telemetry &amp; AI</div>
+    <div class="splash-bar-track"><div class="splash-bar-fill"></div></div>
+  </div>
+  <script>
+    (function () {
+      function dismissSplash() {
+        const el = document.getElementById('nanoSplashLoader');
+        if (!el || el.classList.contains('hide')) return;
+        setTimeout(() => {
+          el.classList.add('hide');
+          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 480);
+        }, 950);
+      }
+      if (document.readyState === 'complete') dismissSplash();
+      else window.addEventListener('load', dismissSplash, { once: true });
+      setTimeout(dismissSplash, 1600);
+    })();
+  </script>
   <!-- Apple Liquid Glass Silk & Caustic Background -->
   <div class="liquid-bg" aria-hidden="true">
     <div class="liquid-orb orb-1"></div>
