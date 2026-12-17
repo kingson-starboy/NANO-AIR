@@ -112,8 +112,8 @@
     .canvas-overlay,
     .inspector-panel {
       background: linear-gradient(145deg, rgba(34, 30, 29, 0.56) 0%, rgba(14, 13, 14, 0.44) 100%);
-      backdrop-filter: blur(28px) saturate(190%);
-      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      backdrop-filter: blur(16px) saturate(165%);
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow:
         inset 0 1px 1px rgba(255, 255, 255, 0.28),
@@ -127,8 +127,8 @@
       min-height: 68px;
       height: auto;
       background: linear-gradient(180deg, rgba(22, 19, 18, 0.72) 0%, rgba(10, 10, 11, 0.56) 100%);
-      backdrop-filter: blur(32px) saturate(200%);
-      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      backdrop-filter: blur(20px) saturate(175%);
+      -webkit-backdrop-filter: blur(20px) saturate(175%);
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow: inset 0 -1px 0 rgba(255, 90, 31, 0.18), 0 10px 30px rgba(0, 0, 0, 0.5);
       display: flex;
@@ -225,8 +225,8 @@
     aside.nexus-sidebar {
       width: 260px;
       background: linear-gradient(180deg, rgba(20, 18, 18, 0.62) 0%, rgba(10, 10, 11, 0.48) 100%);
-      backdrop-filter: blur(28px) saturate(190%);
-      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      backdrop-filter: blur(16px) saturate(165%);
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
       border-right: 1px solid rgba(255, 255, 255, 0.10);
       box-shadow: inset -1px 0 0 rgba(255, 90, 31, 0.12);
       display: flex;
@@ -671,13 +671,14 @@
       box-shadow:
         inset 0 1px 1px rgba(255, 255, 255, 0.25),
         0 20px 45px rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(28px) saturate(185%);
+      backdrop-filter: blur(16px) saturate(165%);
       overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 360px;
+      min-height: 300px;
+      padding: 1.5rem 1.25rem 1.25rem;
     }
     .orb-arena {
       position: relative;
@@ -862,7 +863,7 @@
       <path d="M-120,620 C320,420 660,820 1080,500 C1300,330 1440,560 1580,460 L1580,900 L-120,900 Z" fill="url(#silkGrad2)"/>
     </svg>
   </div>
-  <canvas id="nano3dCanvas" style="position:fixed;inset:0;width:100%;height:100%;z-index:40;pointer-events:none;mix-blend-mode:screen;opacity:0.78;"></canvas>
+  <canvas id="nano3dCanvas" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:0.85;"></canvas>
 
   <header class="nexus-header">
     <div class="brand">
@@ -1438,7 +1439,7 @@
           </div>
         </div>
 
-        <div class="ai-chat-window" style="height: 360px;">
+        <div class="ai-chat-window" style="height: 62vh; min-height: 560px;">
           <div class="chat-messages" id="chatContainer">
             <div class="chat-bubble assistant">
               <strong>NANO AIR Intelligence Advisor:</strong><br>
@@ -2922,75 +2923,120 @@ Rules:
   </script>
 
   <script>
-    // 1. Interactive Apple Liquid Glass Specular Cursor Tracking + Subtle 3D Card Tilt
-    document.addEventListener('mousemove', (e) => {
-      const cards = document.querySelectorAll('.nexus-card, .chart-panel');
-      for (const card of cards) {
-        const rect = card.getBoundingClientRect();
-        const relX = (e.clientX - rect.left) / rect.width;
-        const relY = (e.clientY - rect.top) / rect.height;
-        card.style.setProperty('--mouse-x', (relX * 100) + '%');
-        card.style.setProperty('--mouse-y', (relY * 100) + '%');
+    // 1. Lag-Free Specular Cursor Tracking + 3D Tilt (only updates hovered card via rAF)
+    (function initCardTilt() {
+      let activeCard = null;
+      let lastEvt = null;
+      let rafPending = false;
 
-        // Apply gentle 3D tilt only when cursor is inside the card
-        if (relX >= 0 && relX <= 1 && relY >= 0 && relY <= 1) {
-          const maxTilt = card.classList.contains('chart-panel') ? 2.0 : 7.5;
-          const rotY = (relX - 0.5) * maxTilt * 2;
-          const rotX = (0.5 - relY) * maxTilt * 2;
-          card.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-3px)`;
-        } else if (card.style.transform) {
-          card.style.transform = '';
+      function updateTilt() {
+        rafPending = false;
+        if (!lastEvt) return;
+        const target = lastEvt.target && lastEvt.target.closest ? lastEvt.target.closest('.nexus-card, .chart-panel') : null;
+        if (activeCard && activeCard !== target) {
+          activeCard.style.transform = '';
+          activeCard = null;
         }
+        if (!target) return;
+        activeCard = target;
+        const rect = target.getBoundingClientRect();
+        const relX = (lastEvt.clientX - rect.left) / rect.width;
+        const relY = (lastEvt.clientY - rect.top) / rect.height;
+        target.style.setProperty('--mouse-x', (relX * 100).toFixed(1) + '%');
+        target.style.setProperty('--mouse-y', (relY * 100).toFixed(1) + '%');
+        const maxTilt = target.classList.contains('chart-panel') ? 1.2 : 5.0;
+        const rotY = (relX - 0.5) * maxTilt * 2;
+        const rotX = (0.5 - relY) * maxTilt * 2;
+        target.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-2px)`;
       }
-    });
 
-    document.addEventListener('mouseleave', () => {
-      document.querySelectorAll('.nexus-card, .chart-panel').forEach(c => {
-        c.style.transform = '';
+      document.addEventListener('mousemove', (e) => {
+        lastEvt = e;
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(updateTilt);
+        }
+      }, { passive: true });
+
+      document.addEventListener('mouseleave', () => {
+        if (activeCard) {
+          activeCard.style.transform = '';
+          activeCard = null;
+        }
       });
-    });
+    })();
 
-    // 2. Ambient 3D Nanoscale SnO2 Particle Lattice Background (Non-intrusive, z-index 0)
+    // 2. Lag-Free 3D Nanoscale SnO2 Particle Lattice (Pre-rendered glow sprites + 30fps cap)
     (function initNano3DField() {
       const canvas = document.getElementById('nano3dCanvas');
       if (!canvas) return;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { alpha: true });
       let w = 0, h = 0;
       let mouseNX = 0, mouseNY = 0;
       let targetMX = 0, targetMY = 0;
+
+      function makeGlowSprite(isOrange) {
+        const s = document.createElement('canvas');
+        s.width = 48;
+        s.height = 48;
+        const gctx = s.getContext('2d');
+        const grad = gctx.createRadialGradient(24, 24, 0, 24, 24, 24);
+        if (isOrange) {
+          grad.addColorStop(0, 'rgba(255, 130, 65, 0.95)');
+          grad.addColorStop(0.28, 'rgba(255, 90, 31, 0.50)');
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(255, 255, 255, 0.90)');
+          grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.30)');
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        }
+        gctx.fillStyle = grad;
+        gctx.fillRect(0, 0, 48, 48);
+        return s;
+      }
+
+      const orangeSprite = makeGlowSprite(true);
+      const whiteSprite = makeGlowSprite(false);
 
       function resize() {
         w = canvas.width = window.innerWidth;
         h = canvas.height = window.innerHeight;
       }
       resize();
-      window.addEventListener('resize', resize);
+      window.addEventListener('resize', resize, { passive: true });
       window.addEventListener('mousemove', (e) => {
         targetMX = (e.clientX / w - 0.5) * 2;
         targetMY = (e.clientY / h - 0.5) * 2;
-      });
+      }, { passive: true });
 
-      const COUNT = 64;
+      const COUNT = 36;
       const nodes = [];
       for (let i = 0; i < COUNT; i++) {
         nodes.push({
-          x: (Math.random() - 0.5) * 1500,
-          y: (Math.random() - 0.5) * 950,
-          z: Math.random() * 800 + 80,
-          vx: (Math.random() - 0.5) * 0.45,
-          vy: (Math.random() - 0.5) * 0.45,
-          vz: (Math.random() - 0.5) * 0.55,
+          x: (Math.random() - 0.5) * 1450,
+          y: (Math.random() - 0.5) * 900,
+          z: Math.random() * 780 + 90,
+          vx: (Math.random() - 0.5) * 0.55,
+          vy: (Math.random() - 0.5) * 0.55,
+          vz: (Math.random() - 0.5) * 0.65,
           isOrange: Math.random() > 0.25
         });
       }
 
       const FOV = 520;
-      function frame() {
-        ctx.clearRect(0, 0, w, h);
-        mouseNX += (targetMX - mouseNX) * 0.04;
-        mouseNY += (targetMY - mouseNY) * 0.04;
+      const MAX_DIST_SQ = 165 * 165;
+      let lastFrameMs = 0;
 
-        const proj = [];
+      function frame(now) {
+        requestAnimationFrame(frame);
+        if (document.hidden || now - lastFrameMs < 30) return; // smooth ~33fps, zero lag
+        lastFrameMs = now;
+
+        ctx.clearRect(0, 0, w, h);
+        mouseNX += (targetMX - mouseNX) * 0.06;
+        mouseNY += (targetMY - mouseNY) * 0.06;
+
+        const proj = new Array(COUNT);
         for (let i = 0; i < COUNT; i++) {
           const n = nodes[i];
           n.x += n.vx;
@@ -2998,63 +3044,51 @@ Rules:
           n.z += n.vz;
           if (n.x < -750 || n.x > 750) n.vx *= -1;
           if (n.y < -480 || n.y > 480) n.vy *= -1;
-          if (n.z < 100 || n.z > 900) n.vz *= -1;
+          if (n.z < 90 || n.z > 880) n.vz *= -1;
 
-          const px = n.x + mouseNX * (900 - n.z) * 0.08;
-          const py = n.y + mouseNY * (900 - n.z) * 0.08;
+          const px = n.x + mouseNX * (900 - n.z) * 0.07;
+          const py = n.y + mouseNY * (900 - n.z) * 0.07;
           const scale = FOV / (FOV + n.z);
-          const sx = w * 0.5 + px * scale;
-          const sy = h * 0.5 + py * scale;
-          proj.push({ sx, sy, scale, z: n.z, isOrange: n.isOrange });
+          proj[i] = {
+            sx: w * 0.5 + px * scale,
+            sy: h * 0.5 + py * scale,
+            scale,
+            isOrange: n.isOrange
+          };
         }
 
-        // Subtle 3D lattice bonds
+        // Fast lattice bonds (batched stroke)
+        ctx.lineWidth = 1;
         for (let i = 0; i < COUNT; i++) {
+          const a = proj[i];
           for (let j = i + 1; j < COUNT; j++) {
-            const dx = proj[i].sx - proj[j].sx;
-            const dy = proj[i].sy - proj[j].sy;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 170) {
-              const alpha = (1 - dist / 170) * 0.22 * Math.min(proj[i].scale, proj[j].scale);
-              ctx.strokeStyle = (proj[i].isOrange || proj[j].isOrange)
-                ? `rgba(255, 90, 31, ${alpha.toFixed(3)})`
-                : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-              ctx.lineWidth = 1;
+            const b = proj[j];
+            const dx = a.sx - b.sx;
+            const dy = a.sy - b.sy;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < MAX_DIST_SQ) {
+              const alpha = (1 - dSq / MAX_DIST_SQ) * 0.20;
+              ctx.strokeStyle = (a.isOrange || b.isOrange)
+                ? `rgba(255, 90, 31, ${alpha.toFixed(2)})`
+                : `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
               ctx.beginPath();
-              ctx.moveTo(proj[i].sx, proj[i].sy);
-              ctx.lineTo(proj[j].sx, proj[j].sy);
+              ctx.moveTo(a.sx, a.sy);
+              ctx.lineTo(b.sx, b.sy);
               ctx.stroke();
             }
           }
         }
 
-        // Glowing 3D nanoparticles with soft halos
+        // Pre-rendered glowing sprites (zero per-frame gradient allocation)
         for (let i = 0; i < COUNT; i++) {
           const p = proj[i];
-          const r = Math.max(1.8, 6.2 * p.scale);
-          const alpha = Math.min(0.95, p.scale * 1.25);
-
-          // Outer glow halo
-          const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, r * 3.2);
-          grad.addColorStop(0, p.isOrange ? `rgba(255, 95, 31, ${(alpha * 0.55).toFixed(3)})` : `rgba(255, 255, 255, ${(alpha * 0.35).toFixed(3)})`);
-          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, r * 3.2, 0, Math.PI * 2);
-          ctx.fillStyle = grad;
-          ctx.fill();
-
-          // Crisp core
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
-          ctx.fillStyle = p.isOrange
-            ? `rgba(255, 125, 60, ${alpha.toFixed(3)})`
-            : `rgba(255, 255, 255, ${(alpha * 0.9).toFixed(3)})`;
-          ctx.fill();
+          const size = Math.max(12, 34 * p.scale);
+          ctx.globalAlpha = Math.min(0.95, p.scale * 1.25);
+          ctx.drawImage(p.isOrange ? orangeSprite : whiteSprite, p.sx - size * 0.5, p.sy - size * 0.5, size, size);
         }
-
-        requestAnimationFrame(frame);
+        ctx.globalAlpha = 1;
       }
-      frame();
+      requestAnimationFrame(frame);
     })();
   </script>
 </body>
