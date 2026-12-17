@@ -415,47 +415,76 @@ def get_analytics(range_mode="1h"):
 # ------------------------------------------------------------------
 def nexus_ai_advisor(question):
     with state_lock:
+        connected = telemetry_state["connected"]
         v = telemetry_state["voltage"]
         adc = telemetry_state["adc"]
         status = telemetry_state["status"]
         category = telemetry_state["category"]
         uptime = telemetry_state["uptime_seconds"]
         trend = telemetry_state["trend"]
-        trend_rate = telemetry_state["trend_rate"]
-        min_v = telemetry_state["min_v"]
-        max_v = telemetry_state["max_v"]
         wdep = telemetry_state["nano_wdep"]
         vs = telemetry_state["nano_vs"]
         nt = telemetry_state["nano_nt"]
 
     q = (question or "").lower()
+    is_tanglish = any(k in q for k in ["irukka", "epdi", "eppadi", "pannanum", "sollu", "kaathu", "puga", "enna", "nalla", "suda", "காற்று", "புகை", "நல்லா"])
 
-    if "nano" in q or "depletion" in q or "barrier" in q or "physics" in q:
+    if not connected and any(k in q for k in ["air", "safe", "clean", "reading", "voltage", "hardware", "irukka", "kaathu", "காற்று"]):
+        msg = (
+            "🔌 Device ippo OFF / disconnect aagi irukku (0.00 V). ESP32-va USB-la connect panni check pannunga!"
+            if is_tanglish else
+            "🔌 Device is currently OFF / disconnected (0.00 V). Plug in your ESP32 via USB or connect to Wi-Fi 'NANO-AIR' to stream live readings."
+        )
+        return {"answer": msg, "type": "offline"}
+
+    if any(k in q for k in ["air", "kaathu", "காற்று"]) and any(k in q for k in ["safe", "clean", "quality", "good", "irukka", "nalla", "நல்லா"]):
+        if v < 0.7:
+            msg = (
+                f"🟢 Ungal room air romba clean & safe-aa irukku! Sensor {v:.2f} V kaattudhu. Smoke alladhu harmful gas edhuvum illa."
+                if is_tanglish else
+                f"🟢 Your room's air is clean and safe! Sensor is reading {v:.2f} V (ADC {adc}/4095) with no smoke or harmful fumes detected."
+            )
+        elif v < 1.4:
+            msg = (
+                f"🟡 Konjam gas/odor detect aagudhu ({v:.2f} V). Sensor warm-up time-la alladhu cooking/perfume pakkathula irundha idhu normal."
+                if is_tanglish else
+                f"🟡 Moderate vapors or odor detected ({v:.2f} V). This is normal during warm-up or near light cooking vapor or alcohol."
+            )
+        else:
+            msg = f"🚨 HAZARD ALERT: High smoke or combustible gas detected ({v:.2f} V)! Please inspect and ventilate the area immediately!"
+        return {"answer": msg, "type": "air_quality"}
+
+    if "nano" in q or "depletion" in q or "barrier" in q or "physics" in q or "sno2" in q:
         return {
-            "answer": f"Nanoscale Surface Physics Analysis: The MQ-135 sensing layer is composed of nanocrystalline Tin Dioxide (SnO2) with average grain diameter D_g = 15 nm. Your current live reading corresponds to a Space-Charge Depletion Width W_dep = {wdep:.2f} nm and a Grain Boundary Schottky Barrier V_s = {vs:.0f} meV (Adsorbate Density N_t = {nt:.2f} × 10^11 cm^-2). In clean air, oxygen chemisorption traps electrons, widening W_dep to ~6.8 nm. When gas/smoke strikes the surface, trapped electrons are released back into the conduction band, collapsing W_dep towards 1.5 nm and triggering an immediate conductivity surge!",
+            "answer": f"🧬 Nanoscale Surface Physics: The MQ-135 sensing layer uses nanocrystalline Tin Dioxide (SnO2) with grain diameter D_g = 15 nm. Live Space-Charge Depletion Width W_dep = {wdep:.2f} nm and Schottky Barrier V_s = {vs:.0f} meV (N_t = {nt:.2f} × 10^11 cm^-2). In clean air, oxygen traps electrons (W_dep ~ 6.8 nm); when gas/smoke arrives, electrons are released and W_dep collapses, spiking conductivity!",
             "type": "nanotechnology_physics"
         }
-    elif "why" in q and ("0.14" in q or "low" in q or "voltage" in q):
+
+    if "voltage" in q or "0.14" in q or "reading" in q or "adc" in q or "enna" in q:
         return {
-            "answer": f"Your current voltage reading of {v:.2f} V (ADC {adc}/4095) is normal for clean ambient air! The high electrical resistance of the SnO2 semiconductor in oxygen produces a low baseline voltage (~0.10V - 0.35V) across your 3.3V safe rail. As smoke or gas enters, surface redox reactions release electrons and raise the output voltage.",
+            "answer": f"⚡ Sensor Voltage: Currently {v:.2f} V (ADC {adc}/4095) on ESP32 GPIO 34. In clean ambient air, SnO2 resistance stays high so voltage rests around 0.14V - 0.35V. Smoke or gas lowers resistance and pushes voltage above 1.40 V.",
             "type": "physics_explanation"
         }
-    elif "warm" in q or "preheat" in q or "burn" in q:
+
+    if "warm" in q or "preheat" in q or "burn" in q or "hot" in q or "suda" in q:
         warmup_m = uptime // 60
         return {
-            "answer": f"The MQ-135 requires its internal micro-heater to stabilize its SnO2 grain boundaries. While responsive in 3 minutes, complete stabilization takes 20-30 minutes for bench tests or 24h for metrology. Your device has been online for {warmup_m} minute(s). Slight baseline drift (±0.05V) is normal during initial warm-up.",
+            "answer": f"♨️ Sensor Warm-Up: The internal ~300°C micro-heater takes 3-5 minutes for initial readings and 20-30 minutes to settle. Device uptime: {warmup_m} min. Slight warmth on the metal mesh is completely normal!",
             "type": "hardware_lifecycle"
         }
-    elif "smoke" in q or "fire" in q or "detect" in q:
-        return {
-            "answer": f"Safety Notice: NEVER place the sensor directly into an open flame! Fire destroys the acrylic board, wire insulation, and ESP32. Instead, blow out an incense stick or match and direct the smoke trail 10-15 cm from the metal mesh. Critical threshold is {get_config('crit_threshold', '1.40')} V. Currently reading {v:.2f} V ({category}).",
-            "type": "safety_protocol"
-        }
-    else:
-        return {
-            "answer": f"NANO AIR Telemetry Analysis: Sensor is operating at {v:.2f} V (ADC {adc}) under {category} conditions with trend {trend}. Nanoscale depletion width W_dep is {wdep:.2f} nm with Schottky barrier {vs:.0f} meV. The system is functioning normally within 3.3V safe boundaries.",
-            "type": "general_telemetry"
-        }
+
+    if "smoke" in q or "fire" in q or "test" in q or "puga" in q or "புகை" in q:
+        msg = (
+            "🔥 Safe Smoke Testing: MQ-135 sensor mela direct-aa neruppu vaikkadheenga—wires melt aagidum! Oru agarbathi / matchstick anaichittu, adhu puga-ya 10 cm thoorathula kaattunga."
+            if is_tanglish else
+            f"🔥 Safety Notice: NEVER place the sensor directly into an open flame! Blow out an incense stick or match and drift the smoke 10-15 cm from the mesh. Critical threshold is {get_config('crit_threshold', '1.40')} V (currently {v:.2f} V)."
+        )
+        return {"answer": msg, "type": "safety_protocol"}
+
+    return {
+        "answer": f"✨ NANO AIR Analysis: Sensor is at {v:.2f} V (ADC {adc}) under {category} conditions (trend: {trend}). Depletion width W_dep = {wdep:.2f} nm, Schottky barrier = {vs:.0f} meV.",
+        "type": "general_telemetry"
+    }
 
 # ------------------------------------------------------------------
 # HTTP REST API & FRONTEND HANDLER
@@ -476,6 +505,20 @@ class NexusHandler(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(f.read())
             else:
                 self.wfile.write(HTML_UI.encode("utf-8"))
+
+        elif path.startswith("/assets/"):
+            safe_name = os.path.basename(path)
+            asset_path = os.path.join("/Users/kingsonisrael/Downloads/PHYSICS/assets", safe_name)
+            if os.path.isfile(asset_path):
+                ctype = "image/png" if safe_name.endswith(".png") else "image/svg+xml" if safe_name.endswith(".svg") else "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.end_headers()
+                with open(asset_path, "rb") as f:
+                    self.wfile.write(f.read())
+            else:
+                self.send_response(404)
+                self.end_headers()
 
         elif path == "/api/telemetry":
             with state_lock:
@@ -1814,8 +1857,8 @@ HTML_UI = """<!DOCTYPE html>
 
     function parseHardwareStream(line) {
       if (!line.includes("Raw ADC Value:")) return;
-      const mAdc = line.match(/Raw ADC Value:\s*(\d+)/);
-      const mV = line.match(/Voltage:\s*([\d\.]+)/);
+      const mAdc = line.match(/Raw ADC Value:\\s*(\\d+)/);
+      const mV = line.match(/Voltage:\\s*([\\d\\.]+)/);
       if (!mV) return;
 
       const adc = parseInt(mAdc[1]);
