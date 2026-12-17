@@ -2089,11 +2089,36 @@
     let ttsRequestToken = 0;
     const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 
+    let ttsAudioEl = null;
+    let ttsBlobUrl = null;
+
+    function unlockTtsAudio() {
+      try {
+        if (!ttsAudioCtx) {
+          ttsAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (ttsAudioCtx.state === 'suspended') {
+          ttsAudioCtx.resume().catch(() => {});
+        }
+        if (!ttsAudioEl) {
+          ttsAudioEl = new Audio();
+          ttsAudioEl.preload = 'auto';
+        }
+      } catch (e) {}
+    }
+
     function stopSpeakingNow() {
       ttsRequestToken++;
       if (ttsSourceNode) {
         try { ttsSourceNode.stop(); } catch (e) {}
         ttsSourceNode = null;
+      }
+      if (ttsAudioEl) {
+        try { ttsAudioEl.pause(); ttsAudioEl.currentTime = 0; } catch (e) {}
+      }
+      if (ttsBlobUrl) {
+        try { URL.revokeObjectURL(ttsBlobUrl); } catch (e) {}
+        ttsBlobUrl = null;
       }
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -2116,6 +2141,9 @@
       }
       if (ttsSourceNode) {
         try { ttsSourceNode.playbackRate.value = voiceSpeed; } catch (e) {}
+      }
+      if (ttsAudioEl) {
+        try { ttsAudioEl.playbackRate = voiceSpeed; } catch (e) {}
       }
     }
 
@@ -2166,7 +2194,7 @@
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(cleanText);
         utter.lang = voiceLang;
-        utter.rate = Math.min(0.95, voiceSpeed * 0.88);
+        utter.rate = Math.min(0.92, voiceSpeed * 0.86);
         const chosen = pickBestVoice(voiceLang);
         if (chosen) utter.voice = chosen;
         const sphere = document.getElementById('voiceSphere');
@@ -2175,6 +2203,30 @@
         utter.onerror = () => { if (sphere) sphere.classList.remove('speaking'); };
         window.speechSynthesis.speak(utter);
       } catch (e) {}
+    }
+
+    function pcmBytesToWavBlob(pcmBytes, sampleRate) {
+      const dataLen = pcmBytes.length;
+      const buffer = new ArrayBuffer(44 + dataLen);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataLen, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true); // PCM chunk size
+      view.setUint16(20, 1, true);  // PCM format
+      view.setUint16(22, 1, true);  // Mono
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);  // Block align
+      view.setUint16(34, 16, true); // Bits per sample
+      writeStr(36, 'data');
+      view.setUint32(40, dataLen, true);
+      new Uint8Array(buffer, 44).set(pcmBytes);
+      return new Blob([buffer], { type: 'audio/wav' });
     }
 
     async function speakText(text) {
@@ -2192,7 +2244,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: `Speak this warmly, smoothly, and naturally like a helpful human assistant: ${clean}` }] }],
+              contents: [{ parts: [{ text: `Read aloud clearly and naturally: ${clean}` }] }],
               generationConfig: {
                 responseModalities: ['AUDIO'],
                 speechConfig: {
@@ -2216,40 +2268,26 @@
               const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
 
               const binStr = atob(b64);
-              const byteLen = binStr.length;
-              const bytes = new Uint8Array(byteLen);
-              for (let i = 0; i < byteLen; i++) bytes[i] = binStr.charCodeAt(i);
+              const bytes = new Uint8Array(binStr.length);
+              for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
 
-              if (!ttsAudioCtx) {
-                ttsAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-              }
-              if (ttsAudioCtx.state === 'suspended') {
-                await ttsAudioCtx.resume();
-              }
+              const wavBlob = pcmBytesToWavBlob(bytes, sampleRate);
+              ttsBlobUrl = URL.createObjectURL(wavBlob);
 
-              // Convert 16-bit little-endian PCM to Float32 AudioBuffer
-              const sampleCount = Math.floor(byteLen / 2);
-              const audioBuffer = ttsAudioCtx.createBuffer(1, sampleCount, sampleRate);
-              const channel = audioBuffer.getChannelData(0);
-              const view = new DataView(bytes.buffer);
-              for (let i = 0; i < sampleCount; i++) {
-                channel[i] = view.getInt16(i * 2, true) / 32768.0;
-              }
-
-              if (myToken !== ttsRequestToken) return;
-
-              const src = ttsAudioCtx.createBufferSource();
-              src.buffer = audioBuffer;
-              src.playbackRate.value = voiceSpeed;
-              src.connect(ttsAudioCtx.destination);
-              ttsSourceNode = src;
+              if (!ttsAudioEl) ttsAudioEl = new Audio();
+              ttsAudioEl.src = ttsBlobUrl;
+              ttsAudioEl.playbackRate = voiceSpeed;
 
               if (sphere) sphere.classList.add('speaking');
-              src.onended = () => {
-                if (ttsSourceNode === src) ttsSourceNode = null;
+              ttsAudioEl.onended = () => {
                 if (sphere) sphere.classList.remove('speaking');
               };
-              src.start(0);
+              ttsAudioEl.onerror = () => {
+                if (sphere) sphere.classList.remove('speaking');
+                if (myToken === ttsRequestToken) speakFallbackBrowser(clean);
+              };
+
+              await ttsAudioEl.play();
               return;
             }
           }
@@ -2337,7 +2375,8 @@
       const pill = document.getElementById('orbPromptPill');
       const sphere = document.getElementById('voiceSphere');
 
-      // Stop any ongoing TTS immediately when user taps the orb
+      // Unlock browser audio inside user gesture & stop any ongoing TTS
+      unlockTtsAudio();
       stopSpeakingNow();
 
       // Second tap stops listening and processes captured voice
@@ -2511,6 +2550,7 @@ Rules:
     }
 
     async function sendAiMessage(fromVoice = false) {
+      unlockTtsAudio();
       const input = document.getElementById('chatInput');
       const text = input.value.trim();
       if (!text) return;
@@ -2554,8 +2594,10 @@ Rules:
 
       loadingBubble.innerHTML = formatBubbleHtml(reply);
       container.scrollTop = container.scrollHeight;
-      if (fromVoice) {
-        if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
+      if (fromVoice && pill) {
+        pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
+      }
+      if (voiceReplyEnabled) {
         speakText(reply);
       }
     }
