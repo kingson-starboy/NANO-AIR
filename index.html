@@ -2606,11 +2606,9 @@ Rules:
 
       loadingBubble.innerHTML = formatBubbleHtml(reply);
       container.scrollTop = container.scrollHeight;
-      if (fromVoice && pill) {
-        pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
-      }
-      if (voiceReplyEnabled) {
-        speakText(reply);
+      if (fromVoice) {
+        if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
+        if (voiceReplyEnabled) speakText(reply);
       }
     }
 
