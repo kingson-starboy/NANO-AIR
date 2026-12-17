@@ -844,13 +844,15 @@
       inset: 0;
       z-index: 9999;
       background:
-        radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.20) 0%, rgba(18, 12, 10, 0.96) 45%, #030304 100%);
+        radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.18) 0%, rgba(12, 10, 9, 0.68) 48%, rgba(3, 3, 4, 0.82) 100%);
+      backdrop-filter: blur(28px) saturate(165%);
+      -webkit-backdrop-filter: blur(28px) saturate(165%);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 1.1rem;
-      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 0.55s ease;
     }
     #nanoSplashLoader.hide {
       opacity: 0;
@@ -907,7 +909,7 @@
       border-radius: 9999px;
       background: linear-gradient(90deg, #ff5a1f, #ff8a4c, #ffffff);
       box-shadow: 0 0 12px rgba(255, 90, 31, 0.85);
-      animation: splashFill 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: splashFill 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     @keyframes splashFill {
       0%   { width: 8%; }
@@ -930,17 +932,20 @@
   </div>
   <script>
     (function () {
+      let scheduled = false;
       function dismissSplash() {
+        if (scheduled) return;
+        scheduled = true;
         const el = document.getElementById('nanoSplashLoader');
         if (!el || el.classList.contains('hide')) return;
         setTimeout(() => {
           el.classList.add('hide');
-          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 480);
-        }, 950);
+          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 580);
+        }, 2350);
       }
       if (document.readyState === 'complete') dismissSplash();
       else window.addEventListener('load', dismissSplash, { once: true });
-      setTimeout(dismissSplash, 1600);
+      setTimeout(dismissSplash, 2800);
     })();
   </script>
   <!-- Apple Liquid Glass Silk & Caustic Background -->
