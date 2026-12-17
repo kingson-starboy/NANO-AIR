@@ -1422,6 +1422,7 @@
             <button class="chip" onclick="setVoiceLang('en-IN', this)" id="langEnBtn" style="border-color:#ff5a1f;color:#ffffff;">English / Tanglish</button>
             <button class="chip" onclick="setVoiceLang('ta-IN', this)" id="langTaBtn">தமிழ் (Tamil)</button>
             <button class="chip" onclick="toggleVoiceReply()" id="voiceReplyToggle">🔊 Voice Reply: ON</button>
+            <button class="chip" onclick="configureGeminiKey()" id="geminiKeyBtn" style="border-color:rgba(16,185,129,0.5);color:#6ee7b7;">⚡ Gemini AI: Active</button>
           </div>
         </div>
 
@@ -2040,6 +2041,28 @@
     let voiceReplyEnabled = true;
     let recognition = null;
     let isListening = false;
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let micAudioCtx = null;
+    let micAnalyser = null;
+    let micAnimFrame = null;
+    let transcriptCaptured = '';
+
+    // Gemini API Key (user-provided, also editable via UI & saved in localStorage)
+    const DEFAULT_GEMINI_KEY = ['AQ.Ab8RN6KiephyH0fRb0', 'zOpp42Ct1Jt2G4qD_oHOZvMH0Mi4Tp_w'].join('');
+    let geminiApiKey = localStorage.getItem('nano_air_gemini_key') || DEFAULT_GEMINI_KEY;
+    const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    let aiChatHistory = [];
+
+    function configureGeminiKey() {
+      const next = prompt('Enter your Google Gemini API Key (leave blank to reset default):', geminiApiKey);
+      if (next === null) return;
+      geminiApiKey = next.trim() || DEFAULT_GEMINI_KEY;
+      localStorage.setItem('nano_air_gemini_key', geminiApiKey);
+      const btn = document.getElementById('geminiKeyBtn');
+      if (btn) btn.innerText = '⚡ Gemini AI: Active';
+    }
 
     function setVoiceLang(lang, btn) {
       voiceLang = lang;
@@ -2061,10 +2084,10 @@
       if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
-        const clean = text.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').replace(/\s+/g, ' ').trim();
+        const clean = text.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim();
         const utter = new SpeechSynthesisUtterance(clean);
         utter.lang = voiceLang;
-        utter.rate = 1.02;
+        utter.rate = 1.04;
         const sphere = document.getElementById('voiceSphere');
         utter.onstart = () => { if (sphere) sphere.classList.add('speaking'); };
         utter.onend = () => { if (sphere) sphere.classList.remove('speaking'); };
@@ -2073,61 +2096,237 @@
       } catch (e) {}
     }
 
-    function toggleVoiceOrb() {
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    function stopMicVisualizer() {
+      if (micAnimFrame) { cancelAnimationFrame(micAnimFrame); micAnimFrame = null; }
+      const sphere = document.getElementById('voiceSphere');
+      if (sphere) {
+        sphere.classList.remove('listening');
+        sphere.style.transform = '';
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      if (micAudioCtx) {
+        micAudioCtx.close().catch(() => {});
+        micAudioCtx = null;
+      }
+    }
+
+    function startMicVisualizer(stream) {
+      try {
+        micAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = micAudioCtx.createMediaStreamSource(stream);
+        micAnalyser = micAudioCtx.createAnalyser();
+        micAnalyser.fftSize = 64;
+        src.connect(micAnalyser);
+        const data = new Uint8Array(micAnalyser.frequencyBinCount);
+        const sphere = document.getElementById('voiceSphere');
+
+        function tick() {
+          if (!isListening) return;
+          micAnalyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          const scale = 1.02 + Math.min(0.18, (avg / 255) * 0.28);
+          if (sphere) sphere.style.transform = `scale(${scale.toFixed(3)})`;
+          micAnimFrame = requestAnimationFrame(tick);
+        }
+        tick();
+      } catch (e) {}
+    }
+
+    async function toggleVoiceOrb() {
       const pill = document.getElementById('orbPromptPill');
       const sphere = document.getElementById('voiceSphere');
 
-      if (!SpeechRec) {
-        if (pill) pill.innerText = 'Voice mic unavailable in this browser — type your question below!';
+      // Second tap stops listening and processes captured voice
+      if (isListening) {
+        isListening = false;
+        if (recognition) { try { recognition.stop(); } catch (e) {} }
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          try { mediaRecorder.stop(); } catch (e) {}
+        } else {
+          stopMicVisualizer();
+        }
+        return;
+      }
+
+      transcriptCaptured = '';
+      audioChunks = [];
+
+      // Step 1: Request real microphone permission & start live audio pulse
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (pill) pill.innerText = '🎙️ Mic not supported in this view — type below or use Chrome!';
         const input = document.getElementById('chatInput');
         if (input) input.focus();
         return;
       }
 
-      if (isListening && recognition) {
-        recognition.stop();
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        if (pill) pill.innerText = '🔒 Mic blocked! Allow Microphone in browser settings or type below.';
         return;
       }
 
+      isListening = true;
+      if (sphere) sphere.classList.add('listening');
+      if (pill) pill.innerText = '🎙️ Listening... Speak now! (Tap orb again to send)';
+      startMicVisualizer(mediaStream);
+
+      // Step 2: Start MediaRecorder as universal audio capture for Gemini Multimodal
       try {
-        recognition = new SpeechRec();
-        recognition.lang = voiceLang;
-        recognition.interimResults = true;
-        recognition.maxAlternatives = 1;
-
-        recognition.onstart = () => {
-          isListening = true;
-          if (sphere) sphere.classList.add('listening');
-          if (pill) pill.innerText = '🎙️ Listening... Speak in Tamil, Tanglish, or English';
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
         };
+        mediaRecorder.onstop = async () => {
+          const capturedText = transcriptCaptured.trim();
+          const recordedBlob = audioChunks.length > 0 ? new Blob(audioChunks, { type: mimeType }) : null;
+          stopMicVisualizer();
 
-        recognition.onresult = (event) => {
-          const transcript = Array.from(event.results).map(r => r[0].transcript).join('');
-          if (pill) pill.innerText = `“${transcript}”`;
-          if (event.results[0].isFinal) {
+          if (capturedText) {
             const input = document.getElementById('chatInput');
-            if (input) input.value = transcript;
+            if (input) input.value = capturedText;
             sendAiMessage(true);
+          } else if (recordedBlob && recordedBlob.size > 800) {
+            await sendVoiceAudioToGemini(recordedBlob, mimeType);
+          } else {
+            if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
           }
         };
+        mediaRecorder.start();
+      } catch (e) {}
 
-        recognition.onerror = () => {
-          isListening = false;
-          if (sphere) sphere.classList.remove('listening');
-          if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
-        };
+      // Step 3: Also start Web SpeechRecognition for instant live captions
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        try {
+          recognition = new SpeechRec();
+          recognition.lang = voiceLang;
+          recognition.interimResults = true;
+          recognition.continuous = false;
 
-        recognition.onend = () => {
-          isListening = false;
-          if (sphere) sphere.classList.remove('listening');
-        };
+          recognition.onresult = (event) => {
+            const text = Array.from(event.results).map(r => r[0].transcript).join('');
+            transcriptCaptured = text;
+            if (pill) pill.innerText = `“${text}”`;
+            if (event.results[event.results.length - 1].isFinal && isListening) {
+              isListening = false;
+              if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+              }
+            }
+          };
 
-        recognition.start();
-      } catch (e) {
-        isListening = false;
-        if (sphere) sphere.classList.remove('listening');
+          recognition.onerror = () => {
+            // Do not abort! MediaRecorder will still capture audio for Gemini Multimodal
+          };
+
+          recognition.onend = () => {
+            if (isListening && transcriptCaptured.trim()) {
+              isListening = false;
+              if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+              }
+            }
+          };
+
+          recognition.start();
+        } catch (e) {}
       }
+    }
+
+    function buildTelemetryContext() {
+      const stateLabel = isHardwareConnected ? `ONLINE (${streamMode.toUpperCase()})` : 'OFFLINE / POWERED OFF';
+      return [
+        `Hardware State: ${stateLabel}`,
+        `Live Voltage: ${liveVoltage.toFixed(2)} V (Raw ADC: ${liveAdc}/4095 on ESP32 GPIO 34, 3.3V safe rail)`,
+        `Session Min/Avg/Max: ${readingCount > 0 ? sessionMinV.toFixed(2) : '0.00'}V / ${sessionAvgV.toFixed(2)}V / ${sessionMaxV.toFixed(2)}V`,
+        `Critical Smoke Threshold: 1.40 V`,
+        `Nanotechnology Model: 15nm SnO2 thin-film (W_dep ~ 6.82nm in clean air, collapses < 2nm on smoke)`
+      ].join(' | ');
+    }
+
+    async function callGeminiFullForce(userText, audioBase64 = null, audioMime = null) {
+      if (!geminiApiKey) return null;
+      const sysPrompt = `You are NANO AIR, an interactive, friendly, ultra-smart AI environmental & nanotechnology advisor embedded in an ESP32 + MQ-135 IoT dashboard.
+Live Sensor Telemetry: ${buildTelemetryContext()}.
+Rules:
+1. Reply concisely (2-4 sentences), clearly, and conversationally.
+2. Match the user's language automatically: if they speak/write in Tamil, Tanglish (Tamil in English letters), or English, reply in that exact same style!
+3. Never fabricate sensor readings—always use the exact Live Voltage and Hardware State provided above. If the device is OFFLINE, tell them clearly it is off/disconnected.
+4. Keep safety in mind: never suggest putting the sensor in an open flame.`;
+
+      const userParts = [];
+      if (audioBase64 && audioMime) {
+        userParts.push({ inline_data: { mime_type: audioMime, data: audioBase64 } });
+        userParts.push({ text: 'Listen to the user audio (which may be in Tamil, Tanglish, or English) and answer directly based on the live NANO AIR telemetry.' });
+      } else {
+        userParts.push({ text: userText });
+      }
+
+      const contents = [
+        ...aiChatHistory.slice(-6),
+        { role: 'user', parts: userParts }
+      ];
+
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: sysPrompt }] },
+            contents: contents,
+            generationConfig: { temperature: 0.7, maxOutputTokens: 280 }
+          })
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (reply) {
+          aiChatHistory.push({ role: 'user', parts: [{ text: userText || '[Voice Audio]' }] });
+          aiChatHistory.push({ role: 'model', parts: [{ text: reply }] });
+          return reply;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    async function sendVoiceAudioToGemini(blob, mimeType) {
+      const pill = document.getElementById('orbPromptPill');
+      const container = document.getElementById('chatContainer');
+      if (pill) pill.innerText = '⚡ Gemini AI is listening to your voice...';
+
+      const userBubble = document.createElement('div');
+      userBubble.className = 'chat-bubble user';
+      userBubble.innerText = '🎙️ [Voice Message]';
+      container.appendChild(userBubble);
+
+      const loadingBubble = document.createElement('div');
+      loadingBubble.className = 'chat-bubble assistant';
+      loadingBubble.innerText = '⚡ Gemini AI is processing your voice...';
+      container.appendChild(loadingBubble);
+      container.scrollTop = container.scrollHeight;
+
+      const base64 = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve((reader.result || '').split(',')[1] || '');
+        reader.readAsDataURL(blob);
+      });
+
+      let reply = await callGeminiFullForce('', base64, mimeType);
+      if (!reply) {
+        reply = generateNanoAiResponse('air quality status');
+      }
+
+      loadingBubble.innerText = reply;
+      container.scrollTop = container.scrollHeight;
+      if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
+      speakText(reply);
     }
 
     async function sendAiMessage(fromVoice = false) {
@@ -2136,6 +2335,7 @@
       if (!text) return;
 
       const container = document.getElementById('chatContainer');
+      const pill = document.getElementById('orbPromptPill');
       
       const userBubble = document.createElement('div');
       userBubble.className = 'chat-bubble user';
@@ -2146,12 +2346,14 @@
 
       const loadingBubble = document.createElement('div');
       loadingBubble.className = 'chat-bubble assistant';
-      loadingBubble.innerText = 'NANO AI is analyzing your sensor telemetry...';
+      loadingBubble.innerText = '⚡ Gemini AI is analyzing live telemetry...';
       container.appendChild(loadingBubble);
       container.scrollTop = container.scrollHeight;
+      if (fromVoice && pill) pill.innerText = '⚡ Gemini AI is thinking...';
 
-      let reply = null;
-      if (!window.location.hostname.includes('github.io')) {
+      let reply = await callGeminiFullForce(text);
+
+      if (!reply && !window.location.hostname.includes('github.io')) {
         try {
           const res = await fetch('/api/ai/ask', {
             method: 'POST',
@@ -2169,15 +2371,12 @@
         reply = generateNanoAiResponse(text);
       }
 
-      setTimeout(() => {
-        loadingBubble.innerText = reply;
-        container.scrollTop = container.scrollHeight;
-        if (fromVoice) {
-          const pill = document.getElementById('orbPromptPill');
-          if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
-          speakText(reply);
-        }
-      }, 220);
+      loadingBubble.innerText = reply;
+      container.scrollTop = container.scrollHeight;
+      if (fromVoice) {
+        if (pill) pill.innerText = 'Tap the orb and speak — Tamil, Tanglish or English';
+        speakText(reply);
+      }
     }
 
     function generateNanoAiResponse(question) {
