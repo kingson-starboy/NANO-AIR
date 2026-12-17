@@ -15,46 +15,125 @@
 
   <style>
     :root {
-      --bg-space: #050505;
-      --bg-panel: rgba(14, 14, 17, 0.90);
-      --bg-panel-border: rgba(255, 90, 31, 0.20);
-      --bg-card: rgba(18, 18, 22, 0.92);
+      --bg-space: #030304;
+      --bg-panel: rgba(20, 18, 18, 0.48);
+      --bg-panel-border: rgba(255, 255, 255, 0.14);
+      --bg-card: rgba(24, 21, 20, 0.50);
+      --glass-highlight: rgba(255, 255, 255, 0.26);
+      --glass-orange-rim: rgba(255, 90, 31, 0.30);
       --accent-cyan: #ff5a1f;
       --accent-blue: #ff8a4c;
-      --accent-amber: #f59e0b;
+      --accent-amber: #fbbf24;
       --accent-red: #ef4444;
       --accent-green: #10b981;
       --text-main: #ffffff;
-      --text-muted: #9ca3af;
-      --text-sub: #6b7280;
-      --font-ui: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      --text-muted: #b0b5be;
+      --text-sub: #7a808c;
+      --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: var(--bg-space);
-      background-image: 
-        radial-gradient(circle at 18% 12%, rgba(255, 90, 31, 0.10) 0%, transparent 42%),
-        radial-gradient(circle at 85% 85%, rgba(255, 138, 76, 0.07) 0%, transparent 45%);
+      background: #030304;
       color: var(--text-main);
       font-family: var(--font-ui);
       height: 100vh;
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      position: relative;
+    }
+
+    /* Animated Apple Liquid Silk Background (Obsidian + Molten Orange Caustics) */
+    .liquid-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 0%, #160c07 0%, #040405 60%, #000000 100%);
+    }
+    .liquid-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(85px);
+      opacity: 0.65;
+      will-change: transform;
+      animation: liquidFloat 18s ease-in-out infinite alternate;
+    }
+    .liquid-orb.orb-1 {
+      width: 62vw;
+      height: 55vh;
+      top: -18vh;
+      left: -10vw;
+      background: radial-gradient(circle, rgba(255, 90, 31, 0.32) 0%, rgba(255, 138, 76, 0.08) 50%, transparent 75%);
+      animation-duration: 20s;
+    }
+    .liquid-orb.orb-2 {
+      width: 55vw;
+      height: 60vh;
+      bottom: -20vh;
+      right: -12vw;
+      background: radial-gradient(circle, rgba(255, 108, 45, 0.26) 0%, rgba(180, 50, 15, 0.10) 45%, transparent 72%);
+      animation-duration: 24s;
+      animation-delay: -6s;
+    }
+    .liquid-orb.orb-3 {
+      width: 48vw;
+      height: 45vh;
+      top: 32vh;
+      left: 28vw;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.09) 0%, rgba(255, 90, 31, 0.14) 40%, transparent 70%);
+      animation-duration: 16s;
+      animation-delay: -11s;
+    }
+    /* Crisp Liquid Silk Ribbon SVG overlay */
+    .liquid-silk-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.45;
+      mix-blend-mode: screen;
+    }
+    @keyframes liquidFloat {
+      0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+      50%  { transform: translate3d(4vw, 3vh, 0) scale(1.08) rotate(6deg); }
+      100% { transform: translate3d(-3vw, -2vh, 0) scale(0.96) rotate(-5deg); }
+    }
+
+    /* Core Liquid Glass Surface Mixin */
+    .liquid-glass,
+    .nexus-card,
+    .chart-panel,
+    .ai-chat-window,
+    .sidebar-footer,
+    .canvas-overlay,
+    .inspector-panel {
+      background: linear-gradient(145deg, rgba(34, 30, 29, 0.56) 0%, rgba(14, 13, 14, 0.44) 100%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.28),
+        inset 0 -1px 1px rgba(255, 90, 31, 0.16),
+        0 18px 42px -12px rgba(0, 0, 0, 0.75);
     }
 
     header.nexus-header {
-      height: 64px;
-      background: rgba(10, 10, 12, 0.94);
-      backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--bg-panel-border);
+      position: relative;
+      z-index: 50;
+      height: 68px;
+      background: linear-gradient(180deg, rgba(22, 19, 18, 0.72) 0%, rgba(10, 10, 11, 0.56) 100%);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 -1px 0 rgba(255, 90, 31, 0.18), 0 10px 30px rgba(0, 0, 0, 0.5);
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 1.5rem;
-      z-index: 50;
     }
 
     .brand {
@@ -63,42 +142,49 @@
       gap: 0.85rem;
     }
     .brand-icon {
-      width: 36px;
-      height: 36px;
-      background: linear-gradient(135deg, rgba(255,90,31,0.25), rgba(255,138,76,0.12));
-      border: 1px solid var(--accent-cyan);
-      border-radius: 8px;
+      width: 38px;
+      height: 38px;
+      background: linear-gradient(135deg, rgba(255, 90, 31, 0.35), rgba(255, 255, 255, 0.10));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 138, 76, 0.55);
+      border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 16px rgba(255, 90, 31, 0.35);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.45),
+        0 0 22px rgba(255, 90, 31, 0.40);
     }
     .brand-text h1 {
-      font-size: 1.15rem;
+      font-size: 1.2rem;
       font-weight: 800;
-      letter-spacing: 0.05em;
-      background: linear-gradient(90deg, #ffffff 45%, #ff5a1f 100%);
+      letter-spacing: 0.06em;
+      background: linear-gradient(90deg, #ffffff 35%, #ff8a4c 70%, #ff5a1f 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
     .brand-text p {
-      font-size: 0.72rem;
+      font-size: 0.70rem;
       color: var(--text-muted);
-      letter-spacing: 0.08em;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
     }
 
     .header-telemetry {
       display: flex;
       align-items: center;
-      gap: 1.5rem;
+      gap: 0.85rem;
+      flex-wrap: wrap;
     }
     .pill {
-      background: rgba(24, 24, 28, 0.85);
-      border: 1px solid rgba(255, 90, 31, 0.24);
+      background: linear-gradient(145deg, rgba(35, 32, 31, 0.62), rgba(14, 14, 16, 0.52));
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.45);
       border-radius: 9999px;
-      padding: 0.35rem 0.9rem;
-      font-size: 0.78rem;
+      padding: 0.42rem 0.95rem;
+      font-size: 0.76rem;
       font-family: var(--font-mono);
       display: flex;
       align-items: center;
@@ -114,62 +200,70 @@
     }
     @keyframes pulse {
       0% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(1.3); }
+      50% { opacity: 0.45; transform: scale(1.3); }
       100% { opacity: 1; transform: scale(1); }
     }
 
     .nexus-layout {
+      position: relative;
+      z-index: 10;
       flex: 1;
       display: flex;
-      height: calc(100vh - 64px);
+      height: calc(100vh - 68px);
       overflow: hidden;
     }
 
     aside.nexus-sidebar {
       width: 260px;
-      background: rgba(10, 10, 12, 0.90);
-      backdrop-filter: blur(12px);
-      border-right: 1px solid var(--bg-panel-border);
+      background: linear-gradient(180deg, rgba(20, 18, 18, 0.62) 0%, rgba(10, 10, 11, 0.48) 100%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border-right: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: inset -1px 0 0 rgba(255, 90, 31, 0.12);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 1.25rem 0.75rem;
+      padding: 1.25rem 0.85rem;
     }
     .nav-group {
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
+      gap: 0.4rem;
     }
     .nav-item {
       display: flex;
       align-items: center;
       gap: 0.85rem;
-      padding: 0.75rem 1rem;
-      border-radius: 10px;
+      padding: 0.72rem 1rem;
+      border-radius: 9999px;
       color: var(--text-muted);
       cursor: pointer;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 500;
-      transition: all 0.2s ease;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
       border: 1px solid transparent;
       user-select: none;
     }
     .nav-item:hover {
-      background: rgba(255, 90, 31, 0.10);
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
       color: var(--text-main);
+      transform: translateX(3px);
     }
     .nav-item.active {
-      background: linear-gradient(90deg, rgba(255, 90, 31, 0.20), rgba(255, 138, 76, 0.04));
-      border: 1px solid rgba(255, 90, 31, 0.45);
-      color: var(--accent-cyan);
+      background: linear-gradient(135deg, rgba(255, 90, 31, 0.34), rgba(255, 138, 76, 0.14));
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 138, 76, 0.55);
+      color: #ffffff;
       font-weight: 600;
-      box-shadow: 0 0 15px rgba(255, 90, 31, 0.14);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.38),
+        0 6px 20px rgba(255, 90, 31, 0.24);
     }
     .sidebar-footer {
       padding: 1rem;
-      background: rgba(20, 20, 24, 0.8);
-      border-radius: 10px;
-      border: 1px solid var(--bg-panel-border);
+      border-radius: 16px;
       font-size: 0.75rem;
     }
 
@@ -179,23 +273,33 @@
       overflow-y: auto;
       scroll-behavior: smooth;
     }
+    main.nexus-content::-webkit-scrollbar { width: 6px; }
+    main.nexus-content::-webkit-scrollbar-thumb {
+      background: rgba(255, 90, 31, 0.35);
+      border-radius: 9999px;
+    }
 
     .tab-content { display: none; }
-    .tab-content.active { display: block; }
+    .tab-content.active { display: block; animation: fadeInGlass 0.3s ease; }
+    @keyframes fadeInGlass {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
 
     #criticalAlarmBanner {
       display: none;
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.9), rgba(185, 28, 28, 0.95));
-      border: 1px solid #f87171;
-      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.78), rgba(153, 27, 27, 0.85));
+      backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid rgba(255, 180, 180, 0.5);
+      border-radius: 20px;
       padding: 1rem 1.5rem;
       margin-bottom: 1.5rem;
-      box-shadow: 0 0 35px rgba(239, 68, 68, 0.5);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.35), 0 0 40px rgba(239, 68, 68, 0.55);
       animation: emergencyFlash 0.8s infinite alternate;
     }
     @keyframes emergencyFlash {
-      from { transform: scale(0.995); opacity: 0.9; }
-      to { transform: scale(1.005); opacity: 1; }
+      from { transform: scale(0.995); opacity: 0.92; }
+      to   { transform: scale(1.005); opacity: 1; }
     }
     .alarm-flex {
       display: flex;
@@ -203,14 +307,15 @@
       justify-content: space-between;
     }
     .btn-ack {
-      background: white;
+      background: rgba(255, 255, 255, 0.92);
       color: #991b1b;
       border: none;
-      padding: 0.5rem 1.2rem;
+      padding: 0.55rem 1.25rem;
       font-weight: 700;
-      border-radius: 8px;
+      border-radius: 9999px;
       cursor: pointer;
       font-size: 0.85rem;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
     }
 
     .telemetry-grid {
@@ -220,28 +325,61 @@
       margin-bottom: 1.5rem;
     }
     .nexus-card {
-      background: var(--bg-panel);
-      backdrop-filter: blur(12px);
-      border: 1px solid var(--bg-panel-border);
-      border-radius: 14px;
+      border-radius: 22px;
       padding: 1.35rem;
       position: relative;
       overflow: hidden;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-      transition: transform 0.2s ease, border-color 0.2s ease;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+    }
+    /* Liquid Glass Specular Sheen & Mouse-Tracking Caustic Glow */
+    .nexus-card::before,
+    .chart-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(
+        380px circle at var(--mouse-x, 20%) var(--mouse-y, 15%),
+        rgba(255, 138, 76, 0.16),
+        rgba(255, 255, 255, 0.05) 35%,
+        transparent 65%
+      );
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    .nexus-card:hover::before,
+    .chart-panel:hover::before {
+      opacity: 1;
+    }
+    .nexus-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 8%;
+      right: 8%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), rgba(255, 138, 76, 0.45), transparent);
+      pointer-events: none;
     }
     .nexus-card:hover {
-      border-color: rgba(255, 90, 31, 0.45);
-      transform: translateY(-2px);
+      border-color: rgba(255, 138, 76, 0.45);
+      transform: translateY(-3px);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.36),
+        inset 0 -1px 1px rgba(255, 90, 31, 0.25),
+        0 24px 48px -12px rgba(0, 0, 0, 0.85),
+        0 0 28px rgba(255, 90, 31, 0.15);
     }
+
     .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       color: var(--text-muted);
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       margin-bottom: 0.75rem;
     }
     .card-metric {
@@ -252,6 +390,7 @@
       display: flex;
       align-items: baseline;
       gap: 0.35rem;
+      text-shadow: 0 2px 14px rgba(255, 90, 31, 0.18);
     }
     .metric-unit {
       font-size: 1rem;
@@ -268,20 +407,22 @@
     }
 
     .status-badge-card {
-      padding: 0.35rem 0.85rem;
+      padding: 0.38rem 0.95rem;
       border-radius: 9999px;
       font-weight: 700;
       font-size: 0.85rem;
       display: inline-block;
       margin-top: 0.4rem;
+      backdrop-filter: blur(12px);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
     }
 
     .chart-panel {
-      background: var(--bg-panel);
-      border: 1px solid var(--bg-panel-border);
-      border-radius: 16px;
+      border-radius: 24px;
       padding: 1.5rem;
       margin-bottom: 1.75rem;
+      position: relative;
+      overflow: hidden;
     }
     .chart-toolbar {
       display: flex;
@@ -291,50 +432,58 @@
     }
     .btn-group {
       display: flex;
-      background: rgba(18, 18, 22, 0.9);
-      border: 1px solid var(--bg-panel-border);
-      border-radius: 8px;
-      padding: 3px;
+      background: rgba(14, 13, 14, 0.65);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+      padding: 4px;
     }
     .btn-tab {
       background: transparent;
       border: none;
       color: var(--text-muted);
-      padding: 0.4rem 0.9rem;
+      padding: 0.4rem 0.95rem;
       font-size: 0.8rem;
       font-weight: 600;
-      border-radius: 6px;
+      border-radius: 9999px;
       cursor: pointer;
       transition: all 0.2s;
     }
     .btn-tab.active {
-      background: var(--accent-blue);
+      background: linear-gradient(135deg, #ff5a1f, #ff8a4c);
       color: white;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 4px 12px rgba(255, 90, 31, 0.35);
     }
     .btn-action {
-      background: rgba(30, 41, 59, 0.8);
-      border: 1px solid var(--bg-panel-border);
+      background: linear-gradient(145deg, rgba(40, 36, 35, 0.68), rgba(18, 17, 18, 0.58));
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 6px 18px rgba(0, 0, 0, 0.45);
       color: var(--text-main);
-      padding: 0.45rem 0.95rem;
-      border-radius: 8px;
-      font-size: 0.82rem;
+      padding: 0.48rem 1.05rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
       cursor: pointer;
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.45rem;
       font-weight: 600;
+      transition: all 0.22s ease;
     }
     .btn-action:hover {
-      background: rgba(255, 90, 31, 0.16);
-      border-color: var(--accent-cyan);
+      background: linear-gradient(145deg, rgba(255, 90, 31, 0.30), rgba(40, 24, 18, 0.65));
+      border-color: rgba(255, 138, 76, 0.65);
+      transform: translateY(-1px);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.38), 0 8px 24px rgba(255, 90, 31, 0.25);
     }
 
     #threeCanvasContainer {
       width: 100%;
       height: 480px;
-      border-radius: 14px;
-      background: radial-gradient(circle at center, #140c08 0%, #050505 100%);
-      border: 1px solid var(--bg-panel-border);
+      border-radius: 20px;
+      background: radial-gradient(circle at center, #160c07 0%, #050505 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       position: relative;
       overflow: hidden;
     }
@@ -343,29 +492,21 @@
       top: 1rem;
       left: 1rem;
       pointer-events: none;
-      background: rgba(14, 14, 17, 0.90);
       padding: 0.75rem 1.25rem;
-      border-radius: 10px;
-      border: 1px solid var(--bg-panel-border);
-      backdrop-filter: blur(8px);
+      border-radius: 16px;
     }
     .inspector-panel {
       position: absolute;
       bottom: 1rem;
       right: 1rem;
       width: 320px;
-      background: rgba(14, 14, 17, 0.92);
-      border: 1px solid var(--accent-cyan);
-      border-radius: 12px;
+      border-color: rgba(255, 90, 31, 0.55);
+      border-radius: 20px;
       padding: 1.25rem;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
     }
 
     .ai-chat-window {
-      background: var(--bg-panel);
-      border: 1px solid var(--bg-panel-border);
-      border-radius: 16px;
+      border-radius: 24px;
       display: flex;
       flex-direction: column;
       height: 580px;
@@ -382,70 +523,79 @@
     .chat-bubble {
       max-width: 80%;
       padding: 1rem 1.25rem;
-      border-radius: 12px;
+      border-radius: 18px;
       font-size: 0.92rem;
       line-height: 1.5;
+      backdrop-filter: blur(18px);
     }
     .chat-bubble.assistant {
-      background: rgba(18, 18, 22, 0.95);
-      border: 1px solid var(--bg-panel-border);
+      background: rgba(28, 25, 24, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
       align-self: flex-start;
       border-left: 3px solid var(--accent-cyan);
     }
     .chat-bubble.user {
-      background: linear-gradient(135deg, rgba(255, 90, 31, 0.28), rgba(255, 138, 76, 0.14));
-      border: 1px solid rgba(255, 90, 31, 0.38);
+      background: linear-gradient(135deg, rgba(255, 90, 31, 0.38), rgba(255, 138, 76, 0.20));
+      border: 1px solid rgba(255, 138, 76, 0.45);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3);
       align-self: flex-end;
     }
     .chat-chips {
       display: flex;
       gap: 0.5rem;
-      padding: 0.75rem 1.5rem;
+      padding: 0.85rem 1.5rem;
       overflow-x: auto;
-      background: rgba(12, 12, 15, 0.85);
-      border-top: 1px solid var(--bg-panel-border);
+      background: rgba(12, 11, 12, 0.55);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
     .chip {
-      background: rgba(30, 41, 59, 0.8);
-      border: 1px solid var(--bg-panel-border);
-      color: var(--accent-cyan);
-      padding: 0.35rem 0.85rem;
+      background: linear-gradient(145deg, rgba(40, 36, 35, 0.62), rgba(20, 18, 18, 0.55));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+      color: #ffb088;
+      padding: 0.42rem 0.95rem;
       border-radius: 9999px;
       font-size: 0.78rem;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.2s;
+      transition: all 0.22s ease;
     }
     .chip:hover {
-      background: rgba(255, 90, 31, 0.18);
-      border-color: var(--accent-cyan);
+      background: linear-gradient(145deg, rgba(255, 90, 31, 0.32), rgba(255, 138, 76, 0.15));
+      border-color: rgba(255, 138, 76, 0.65);
+      color: #ffffff;
+      transform: translateY(-1px);
     }
     .chat-input-row {
       display: flex;
       padding: 1rem 1.5rem;
-      background: rgba(10, 10, 12, 0.94);
-      border-top: 1px solid var(--bg-panel-border);
+      background: rgba(12, 11, 12, 0.72);
+      border-top: 1px solid rgba(255, 255, 255, 0.10);
       gap: 0.75rem;
     }
     .chat-input {
       flex: 1;
-      background: rgba(18, 18, 22, 0.9);
-      border: 1px solid var(--bg-panel-border);
-      border-radius: 8px;
-      padding: 0.75rem 1rem;
+      background: rgba(24, 22, 22, 0.70);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+      border-radius: 9999px;
+      padding: 0.75rem 1.25rem;
       color: white;
       font-family: inherit;
       outline: none;
     }
     .chat-input:focus { border-color: var(--accent-cyan); }
     .btn-send {
-      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      background: linear-gradient(135deg, #ff5a1f, #ff8a4c);
       color: #ffffff;
       font-weight: 700;
       border: none;
-      padding: 0 1.5rem;
-      border-radius: 8px;
+      padding: 0 1.6rem;
+      border-radius: 9999px;
       cursor: pointer;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 6px 18px rgba(255, 90, 31, 0.35);
     }
 
     .nexus-table {
@@ -457,13 +607,13 @@
       text-align: left;
       padding: 0.85rem 1rem;
       color: var(--text-muted);
-      border-bottom: 1px solid var(--bg-panel-border);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
       text-transform: uppercase;
       font-size: 0.75rem;
     }
     .nexus-table td {
       padding: 0.85rem 1rem;
-      border-bottom: 1px solid rgba(255, 90, 31, 0.10);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
       font-family: var(--font-mono);
     }
 
@@ -478,9 +628,44 @@
       width: 100%;
       accent-color: var(--accent-cyan);
     }
+
+    .bench-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+    .bench-val {
+      font-size: 1.75rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      margin-top: 0.35rem;
+    }
   </style>
 </head>
 <body>
+  <!-- Apple Liquid Glass Silk & Caustic Background -->
+  <div class="liquid-bg" aria-hidden="true">
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+    <svg class="liquid-silk-svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="silkGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+          <stop offset="45%" stop-color="#ff5a1f" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="silkGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#ff8a4c" stop-opacity="0.22"/>
+          <stop offset="50%" stop-color="#ffffff" stop-opacity="0.12"/>
+          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path d="M-120,260 C260,60 520,480 920,240 C1220,60 1380,220 1560,120 L1560,900 L-120,900 Z" fill="url(#silkGrad1)"/>
+      <path d="M-120,620 C320,420 660,820 1080,500 C1300,330 1440,560 1580,460 L1580,900 L-120,900 Z" fill="url(#silkGrad2)"/>
+    </svg>
+  </div>
 
   <header class="nexus-header">
     <div class="brand">
@@ -769,6 +954,15 @@
           </div>
         </div>
 
+        <!-- System Architecture Visual -->
+        <div class="nexus-card" style="margin-top: 1.5rem;">
+          <div class="card-header" style="margin-bottom: 0.75rem;">
+            <span style="color: var(--accent-cyan); font-weight: 700;">NANO AIR End-to-End Architecture</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">ESP32 Firmware → SQLite → Web UI</span>
+          </div>
+          <img src="assets/nano_air_architecture.png" alt="NANO AIR System Architecture" style="width: 100%; border-radius: 12px; border: 1px solid var(--bg-panel-border); display: block;" />
+        </div>
+
       </section>
 
       <!-- TAB: NANOTECHNOLOGY & SOLID-STATE SURFACE PHYSICS -->
@@ -848,6 +1042,17 @@
               <span style="color: var(--accent-green); font-weight: bold;">Quantum Percolation:</span><br>
               G = G0 * exp(-q*V_s / k_B*T)
             </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.5rem;">
+          <div class="nexus-card">
+            <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 0.75rem;">SnO₂ Depletion Layer &amp; Barrier Collapse</h4>
+            <img src="assets/sno2_depletion_physics.png" alt="SnO2 Depletion Physics" style="width: 100%; border-radius: 10px; border: 1px solid var(--bg-panel-border); display: block;" />
+          </div>
+          <div class="nexus-card">
+            <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 0.75rem;">Quantum Percolation Response Curve</h4>
+            <img src="assets/mq135_response_curve.png" alt="MQ-135 Response Curve" style="width: 100%; border-radius: 10px; border: 1px solid var(--bg-panel-border); display: block;" />
           </div>
         </div>
       </section>
@@ -1036,6 +1241,11 @@
               <i data-lucide="refresh-cw"></i>
               <span>Re-Initialize Serial Port</span>
             </button>
+          </div>
+
+          <div style="margin-top: 1.5rem;">
+            <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 0.75rem;">ESP32 &amp; MQ-135 Safe 3.3V Wiring Diagram</h4>
+            <img src="assets/esp32_mq135_wiring.png" alt="ESP32 and MQ-135 Wiring Diagram" style="width: 100%; border-radius: 12px; border: 1px solid var(--bg-panel-border); display: block;" />
           </div>
         </div>
       </section>
@@ -1909,6 +2119,20 @@
         renderer.setSize(w, h);
       });
     }
+  </script>
+
+  <script>
+    // Interactive Apple Liquid Glass Specular Cursor Tracking
+    document.addEventListener('mousemove', (e) => {
+      const cards = document.querySelectorAll('.nexus-card, .chart-panel');
+      for (const card of cards) {
+        const rect = card.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 100;
+        const y = ((e.clientY - rect.top) / rect.height) * 100;
+        card.style.setProperty('--mouse-x', x + '%');
+        card.style.setProperty('--mouse-y', y + '%');
+      }
+    });
   </script>
 </body>
 </html>
